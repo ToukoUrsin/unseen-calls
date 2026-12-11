@@ -23,6 +23,13 @@ Reproduce: `bench/run.sh` (needs an OpenAI-compatible endpoint and a Sentry DSN;
     SENTRY_AUTH_TOKEN=... python3 analysis/from_sentry.py sweep-2 runs/sweep-2/out   # per-run results rebuilt from the Sentry spans
     python3 analysis/analyse.py runs/sweep-2/out > web/static/data/numbers.json
 
+## On a model aider knows
+
+The number above needs a model aider doesn't know (it then assumes a 1,024-token chat history). So `bench/session.sh` runs stock aider on Claude Haiku 4.5, whose context window and price aider knows, with git on: three chats of eight tasks each, one task after another in the same chat (18 of 24 tasks passed). 73 of 113 calls were hidden (39 commit messages, 34 summaries), 17% of input tokens. aider's own running cost said $1.05; the API's token counts at list price ($1/M in, $5/M out) come to $1.55: $0.27 hidden calls, $0.23 aider estimating tokens for streamed answers. All 3 chats ended with the error from aider issue #3700. The gateway in front of the model adds a fixed 91-token preamble to every call (measured); it is subtracted.
+
+    ./bench/study.sh    # relay + three aider chats; then
+    python3 analysis/sessions.py runs/sessions-haiku > web/static/data/sessions_haiku.json
+
 ## Time and cost
 
 Median time per run: bare 4.9 min · aider 8.1 min · aider, two settings 5.1 min · opencode 11.7 min · goose 20.8 min. 63% of the time inside model calls was the relay waiting out the free endpoint's 429s (queue and backoff time are on each span). The endpoint is free, so `analyse.py` prices the tokens at OpenRouter's list price for it ($0.025 per million input tokens, $0.10 per million output, read 2026-12-11): all 181 runs $0.84; aider $0.30, of which its hidden summaries $0.13.
@@ -39,7 +46,7 @@ All runs are real: unmodified aider, opencode and goose from their official inst
 
 ## Limits
 
-One model, Python only, mostly one run per lane per task. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
+Two models, Python only, mostly one run per lane per task, three Haiku chats. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 

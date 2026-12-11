@@ -1,7 +1,8 @@
 """Writes README.md from web/static/data/numbers.json so every number in it is the measured one.
 python3 analysis/build_readme.py web/static/data/numbers.json > README.md"""
-import json, sys
+import json, sys, os
 N = json.load(open(sys.argv[1])); L = N["lanes"]; P = N["paired"]
+SH = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_haiku.json")))["all"]; SK = SH["by_kind"]
 f = lambda x: f"{x:,.0f}"
 a, fx, b, oc, gs = L["aider"], L["aider-fix"], L["bare"], L["opencode"], L["goose"]
 d = P["aider_minus_aider_fix_input_tokens"]
@@ -37,6 +38,13 @@ Reproduce: `bench/run.sh` (needs an OpenAI-compatible endpoint and a Sentry DSN;
     SENTRY_AUTH_TOKEN=... python3 analysis/from_sentry.py sweep-2 runs/sweep-2/out   # per-run results rebuilt from the Sentry spans
     python3 analysis/analyse.py runs/sweep-2/out > web/static/data/numbers.json
 
+## On a model aider knows
+
+The number above needs a model aider doesn't know (it then assumes a 1,024-token chat history). So `bench/session.sh` runs stock aider on Claude Haiku 4.5, whose context window and price aider knows, with git on: three chats of eight tasks each, one task after another in the same chat ({SH['tasks_passed']} of {SH['tasks']} tasks passed). {SH['hidden_calls']} of {SH['calls']} calls were hidden ({SK['commit_message']['n']} commit messages, {SK['summary']['n']} summaries), {100 * SH['hidden_share_in']:.0f}% of input tokens. aider's own running cost said ${SH['aider_said_session_cost']:.2f}; the API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to ${SH['cost_usd']:.2f}: ${SH['hidden_cost_usd']:.2f} hidden calls, ${SH['undercount_visible_usd']:.2f} aider estimating tokens for streamed answers. All {SH['sessions_with_issue_3700_error']} chats ended with the error from aider issue #3700. The gateway in front of the model adds a fixed {SH['preamble_tokens_subtracted_per_call']}-token preamble to every call (measured); it is subtracted.
+
+    ./bench/study.sh    # relay + three aider chats; then
+    python3 analysis/sessions.py runs/sessions-haiku > web/static/data/sessions_haiku.json
+
 ## Time and cost
 
 Median time per run: {TIMES}. {WAIT:.0f}% of the time inside model calls was the relay waiting out the free endpoint's 429s (queue and backoff time are on each span). The endpoint is free, so `analyse.py` prices the tokens at OpenRouter's list price for it ({PRICE}, read 2026-12-11): all {N['n_runs']} runs ${COST_ALL:.2f}; aider ${a['cost_usd']:.2f}, of which its hidden summaries ${a['hidden_cost_usd']:.2f}.
@@ -53,7 +61,7 @@ All runs are real: unmodified aider, opencode and goose from their official inst
 
 ## Limits
 
-One model, Python only, mostly one run per lane per task. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
+Two models, Python only, mostly one run per lane per task, three Haiku chats. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 """)
