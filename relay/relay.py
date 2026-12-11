@@ -285,6 +285,10 @@ async def end(request):
     run = RUNS.pop((h, t), None)
     if not run: return JSONResponse({"error": "no run"}, status_code=404)
     st = dict(run.stats); st["wall_s"] = round(time.time() - run.t0, 1); st.update(info)
+    # what the harness printed to its user ("Tokens: 5.0k sent, 781 received"), as numbers: Sentry scrubs the raw string
+    k = lambda x: float(x[:-1]) * 1000 if x.endswith("k") else float(x)
+    said = re.findall(r"([0-9.]+k?) sent, ([0-9.]+k?) received", st.get("self_report") or "")
+    if said: st["said_sent"] = sum(k(a) for a, _ in said); st["said_received"] = sum(k(b) for _, b in said); st["said_lines"] = len(said)
     for k, v in st.items():
         run.agent.set_data("relay." + k, v if isinstance(v, (int, float, str, bool)) else json.dumps(v))
     run.agent.set_data("gen_ai.usage.input_tokens", st["in_tok"]); run.agent.set_data("gen_ai.usage.output_tokens", st["out_tok"])

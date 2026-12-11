@@ -120,7 +120,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     const x = t => (t / tmax) * (W - 2) + 1;
     const svg = el("svg", {viewBox: "0 0 " + W + " " + H, height: H, role: "img", "aria-label": name + ": " + run.calls.length + " model calls, " + run.tools.length + " tool runs"}, track);
     const g = el("g", {class: animate ? "reveal" : ""}, svg);
-    el("line", {x1: 0, x2: W, y1: base, y2: base, stroke: "#d5cfc1", "stroke-width": 1}, g);
+    el("line", {x1: 0, x2: W, y1: base, y2: base, stroke: "#d3d3cd", "stroke-width": 1}, g);
     let lastNoteEnd = -1e9;
     run.calls.forEach((c, i) => {
       const h = 3 + 26 * Math.sqrt(c.inp / imax);

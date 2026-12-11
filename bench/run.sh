@@ -92,6 +92,12 @@ EOF
   cd $ROOT
 }
 Q=()
-for h in $LANES; do ( for rep in $(seq 1 $REPS); do for t in $TASKS; do run_one $h $t $rep; done; done ) & Q+=($!); done
+# per lane: TASKS_<lane> overrides TASKS, W_<lane> parallel workers (default 1); "-" in a lane name becomes "_"
+for h in $LANES; do
+  v=TASKS_${h//-/_}; list=(${!v:-$TASKS}); w=W_${h//-/_}; n=${!w:-1}
+  for ((k = 0; k < n; k++)); do
+    ( for rep in $(seq 1 $REPS); do for ((i = k; i < ${#list[@]}; i += n)); do run_one $h ${list[i]} $rep; done; done ) & Q+=($!)
+  done
+done
 wait "${Q[@]}"
 sleep 5; echo "== done $(date -u)"; tail -5 logs/relay.log
