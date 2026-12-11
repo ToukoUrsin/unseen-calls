@@ -46,5 +46,9 @@ A['sessions_with_issue_3700_error']=sum(1 for s in SS if out[s]['summarizer_fail
 hs=sorted(out[s]['hidden_share_in'] for s in SS); A['hidden_share_min']=hs[0]; A['hidden_share_max']=hs[-1]; A['hidden_share_median']=hs[len(hs)//2] if len(hs)%2 else round((hs[len(hs)//2-1]+hs[len(hs)//2])/2,4)
 gap=[(out[s]['cost_usd']-(out[s]['aider_said_session_cost'] or 0))/out[s]['cost_usd'] for s in SS]; A['said_under_share_min']=round(min(gap),4); A['said_under_share_max']=round(max(gap),4)
 A['sessions_list']=SS
+lat=collections.defaultdict(list)
+for c in calls: lat[c['kind']].append(c['s'])
+A['latency_by_kind']={k:dict(n=len(v), median_s=round(sorted(v)[len(v)//2] if len(v)%2 else (sorted(v)[len(v)//2-1]+sorted(v)[len(v)//2])/2,2), p95_s=round(sorted(v)[max(0,int(0.95*len(v))-1)],2), total_s=round(sum(v),1)) for k,v in lat.items()}
+A['first_call_s1']=dict(aider_printed='8.0k', span_in_tok=calls[0]['in_tok'], span_in_tok_minus_preamble=calls[0]['in_tok']-OVH) if calls[0]['t']=='s1' else None
 A['preamble_tokens_subtracted_per_call']=OVH; A['price_in_per_m']=PIN; A['price_out_per_m']=POUT
 print(json.dumps(out,indent=1))

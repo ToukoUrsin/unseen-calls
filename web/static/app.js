@@ -10,7 +10,7 @@ const KINDS = {summary: "history summaries", title: "session titles", session_na
 const KIND = {summary: "history summary", title: "title for the session", session_name: "session name", commit_message: "commit message", agent_step: "agent step"};
 const fmt = n => n == null ? "—" : Math.round(n).toLocaleString("en-US");
 const kfmt = n => n == null ? "—" : n >= 10000 ? (n / 1000).toFixed(0) + "k" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(Math.round(n));
-const sec = s => s < 60 ? s.toFixed(s < 10 ? 1 : 0) + " s" : Math.floor(s / 60) + " min " + Math.round(s % 60) + " s";
+const sec = s => { if (s < 59.5) return s.toFixed(s < 10 ? 1 : 0) + " s"; const r = Math.round(s); return Math.floor(r / 60) + " min " + (r % 60) + " s"; };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const NS = "http://www.w3.org/2000/svg";
 const el = (n, a = {}, p) => { const e = document.createElementNS(NS, n); for (const k in a) e.setAttribute(k, a[k]); if (p) p.appendChild(e); return e; };
@@ -32,6 +32,7 @@ async function boot() {
   const want = new URLSearchParams(location.search).get("task");
   const full = D.tasks.filter(t => D.lanes.every(l => (D.runs[t] || {})[l]));
   cur = D.tasks.includes(want) ? want : (full.includes("beer-song") ? "beer-song" : full[0] || D.tasks[0]);   // land on one that can also run live
+  if (want && want !== cur) history.replaceState(null, "", "?task=" + cur);   // unknown exercise in the URL: show what is really on screen
   s.value = cur;
   s.addEventListener("change", () => { cur = s.value; sel = null; if (LV && LV.done) LV = null; history.pushState(null, "", "?task=" + cur); draw(true); liveButton(); });
   window.addEventListener("popstate", () => { const t = new URLSearchParams(location.search).get("task"); if (!t || t === cur || ![...s.options].some(o => o.value === t)) return; cur = t; s.value = t; sel = null; if (LV && LV.done) LV = null; draw(true); liveButton(); });
@@ -54,7 +55,7 @@ function liveButton() {
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now. Each call shows up here as it happens; the trace reaches Sentry a few minutes after the run.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -148,7 +149,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
       const x0 = x(c.a), xw = x(c.a + c.wait), x1 = Math.max(x(c.b), xw + 2);
       if (c.wait > 0.3) el("line", {x1: x0, x2: xw, y1: base, y2: base, stroke: "#55534c", "stroke-width": 1, "stroke-dasharray": "1 3"}, g);
       const b = el("g", {class: "bar", tabindex: 0, role: "button",
-        "aria-label": (c.hidden ? "Hidden call, " + KIND[c.kind] : "Model call " + (i + 1)) + (c.failed ? ", never answered (rate limited, " + (c.tries || 1) + " tries)" : ", " + fmt(c.inp) + " tokens sent") + ", " + sec(c.b - c.a)}, g);
+        "aria-label": (c.hidden ? "Hidden call, " + KIND[c.kind] : "Model call " + (i + 1)) + (c.failed ? ", never answered (rate limited, " + (c.tries || 1) + " tries)" : !c.inp && !c.out ? ", no answer: the stream ended with no tokens counted" : ", " + fmt(c.inp) + " tokens sent") + ", " + sec(c.b - c.a)}, g);
       const hh = c.failed ? 8 : h;
       const r = el("rect", {class: "hit", x: xw, y: base - hh / 2, width: Math.max(2, x1 - xw), height: hh, fill: c.failed ? "#f6f6f3" : c.hidden ? "url(#hatch)" : "#1c1b18"}, b);
       if (c.failed) { r.setAttribute("stroke", c.hidden ? "#b8261b" : "#55534c"); r.setAttribute("stroke-width", "1"); r.setAttribute("stroke-dasharray", "3 2"); }
@@ -242,8 +243,8 @@ async function spans(tid, lane, tries = 0) {
   if (!tries) { box.innerHTML = H + "<p class=\"cap\">Loading from Sentry…</p>"; box.scrollIntoView({block: "nearest", behavior: "smooth"}); }
   let j; try { j = await (await fetch("api/trace/" + tid)).json(); } catch (e) { j = {error: "Could not reach Sentry."}; }
   if (j.error || !j.spans || !j.spans.length) {
-    const again = !j.error && tries < 30;   // fresh live runs can take up to ~5 min to be searchable in Sentry: keep checking
-    box.innerHTML = H + "<p class=\"cap\">" + esc(j.error || j.note || "No spans yet.") + (again ? " Checking again every 15 s…" : "") + "</p>";
+    const again = !j.error && tries < 60;   // a fresh live trace can take up to ~10 min to be searchable in Sentry: keep checking
+    box.innerHTML = H + "<p class=\"cap\">" + esc(j.error || j.note || "No spans yet.") + (again ? " A new trace can take up to 10 minutes to show up in Sentry's search. Checking again every 15 s…" : "") + "</p>";
     if (again) setTimeout(() => spans(tid, lane, tries + 1), 15000);
     return;
   }
