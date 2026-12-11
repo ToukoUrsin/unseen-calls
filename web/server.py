@@ -1,0 +1,127 @@
+"""Live demo server: the recorded timetable (static/) plus one live run at a time.
+
+A live run starts the bare model and unmodified aider on one Exercism exercise, both pointed at the tracing relay
+(relay.py, same code as the benchmark). Every model call and tool call goes to Sentry and, as it lands, to the page
+over server-sent events. The relay routes only answer requests from this machine.
+"""
+import asyncio, json, os, shutil, sys, time, uuid
+from pathlib import Path
+import httpx
+from starlette.applications import Starlette
+from starlette.middleware import Middleware
+from starlette.middleware.base import BaseHTTPMiddleware
+from starlette.responses import JSONResponse, StreamingResponse, PlainTextResponse
+from starlette.routing import Route, Mount
+from starlette.staticfiles import StaticFiles
+
+import relay
+
+HERE = Path(__file__).parent
+EX = Path(os.environ.get("EXERCISES", HERE / "exercises"))
+PORT = int(os.environ.get("PORT", "8080"))
+MODEL = os.environ.get("LIVE_MODEL", "gpt-6-luna")
+LANES = ["bare", "aider"]
+RUN_TIMEOUT = int(os.environ.get("LIVE_TIMEOUT", "240"))
+DAILY_CAP = int(os.environ.get("LIVE_DAILY_CAP", "300"))
+LIVE, STATE = {}, {"active": None, "day": None, "count": 0}
+
+class LocalOnly(BaseHTTPMiddleware):
+    async def dispatch(self, request, call_next):
+        p = request.url.path
+        if (p.startswith("/r/") or p.startswith("/end/")) and (request.client is None or request.client.host not in ("127.0.0.1", "::1")):
+            return PlainTextResponse("not found", status_code=404)
+        return await call_next(request)
+
+def prompt_for(d, name):
+    s = name.replace("-", "_")
+    txt = (d / ".docs/instructions.md").read_text()
+    if (d / ".docs/instructions.append.md").exists(): txt += (d / ".docs/instructions.append.md").read_text()
+    return txt + f"\nImplement the solution in {s}.py so that the tests in {s}_test.py pass. Do not change the test file. Use only the Python standard library.\n"
+
+async def run_lane(rid, lane, task):
+    s = task.replace("-", "_"); w = Path(f"/tmp/live/{rid}/{lane}"); shutil.copytree(EX / task, w)
+    (w / ".prompt.txt").write_text(prompt_for(w, task))
+    base = f"http://127.0.0.1:{PORT}/r/{lane}/{rid}/v1"
+    env = dict(os.environ, HOME=str(w.parent / ("home-" + lane)), OPENAI_API_KEY="local", PYTHONUNBUFFERED="1")
+    if lane == "bare":
+        cmd = [sys.executable, str(HERE / "bare.py"), base, MODEL, f"{s}.py", f"{s}_test.py", ".prompt.txt"]
+    else:
+        cmd = ["aider", "--model", "openai/" + MODEL, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always", "--no-git",
+               "--no-auto-commits", "--no-show-model-warnings", "--no-check-update", "--analytics-disable", "--no-pretty",
+               "--no-fancy-input", "--no-stream", "--message-file", ".prompt.txt", f"{s}.py", "--read", f"{s}_test.py"]
+    orig = (w / f"{s}_test.py").read_bytes(); t0 = time.time(); said = ""
+    try:
+        p = await asyncio.create_subprocess_exec(*cmd, cwd=w, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        out, _ = await asyncio.wait_for(p.communicate(), RUN_TIMEOUT); rc = p.returncode
+        import re
+        said = "|".join(re.findall(r"Tokens: [0-9.]+k? sent, [0-9.]+k? received", out.decode(errors="replace")))
+    except asyncio.TimeoutError:
+        p.kill(); rc = 124
+    except Exception as e:
+        rc = 1; print("lane error", lane, e, flush=True)
+    wall = round(time.time() - t0)
+    (w / f"{s}_test.py").write_bytes(orig)
+    t = await asyncio.create_subprocess_exec(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"{s}_test.py",
+                                             cwd=w, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+    try: res = (await asyncio.wait_for(t.communicate(), 60))[0].decode(errors="replace").strip().splitlines()[-1:] or [""]
+    except asyncio.TimeoutError: t.kill(); res = ["timeout"]
+    import re
+    np_ = int((re.search(r"(\d+) passed", res[0]) or [0, 0])[1]); nf = int((re.search(r"(\d+) (failed|error)", res[0]) or [0, 0])[1])
+    info = dict(passed=nf == 0 and np_ > 0, tests_passed=np_, tests_failed=nf, exit_code=rc, harness_wall_s=wall, task=task, rep=0, self_report=said)
+    async with httpx.AsyncClient() as c:
+        r = await c.post(f"http://127.0.0.1:{PORT}/end/{lane}/{rid}", json=info, timeout=30)
+    if r.status_code == 404:  # no model call reached the relay
+        LIVE[rid]["q"].put_nowait(dict(type="end", harness=lane, run=rid, **info, in_tok=0, out_tok=0))
+
+async def live_run(rid, task):
+    q = LIVE[rid]["q"]
+    for lane in LANES: relay.LISTENERS[(lane, rid)] = q
+    try:
+        q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=MODEL))
+        await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)
+    finally:
+        q.put_nowait(dict(type="done", t=time.time()))
+        for lane in LANES: relay.LISTENERS.pop((lane, rid), None)
+        STATE["active"] = None
+        shutil.rmtree(f"/tmp/live/{rid}", ignore_errors=True)
+
+async def pump(rid):
+    st = LIVE[rid]
+    while True:
+        ev = await st["q"].get(); st["events"].append(ev); st["cond"].set(); st["cond"] = asyncio.Event()
+        if ev.get("type") == "done": return
+
+async def start(request):
+    body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    task = str(body.get("task", ""))
+    if not (EX / task / ".docs").exists(): return JSONResponse({"error": "unknown exercise"}, status_code=400)
+    day = time.strftime("%Y-%m-%d")
+    if STATE["day"] != day: STATE.update(day=day, count=0)
+    if STATE["count"] >= DAILY_CAP: return JSONResponse({"error": "Today's live runs are used up. The recorded runs below are real."}, status_code=429)
+    if STATE["active"]: return JSONResponse({"error": "Another live run is going. Try again in a minute.", "busy": STATE["active"]}, status_code=409)
+    rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
+    LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time())
+    for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)
+    asyncio.create_task(pump(rid)); asyncio.create_task(live_run(rid, task))
+    return JSONResponse({"run": rid})
+
+async def events(request):
+    rid = request.path_params["rid"]
+    if rid not in LIVE: return JSONResponse({"error": "no such run"}, status_code=404)
+    async def gen():
+        i = 0; st = LIVE[rid]
+        while True:
+            while i < len(st["events"]):
+                ev = st["events"][i]; i += 1
+                yield "data: " + json.dumps(ev) + "\n\n"
+                if ev.get("type") == "done": return
+            try: await asyncio.wait_for(st["cond"].wait(), 15)
+            except asyncio.TimeoutError: yield ": ping\n\n"
+            if await request.is_disconnected(): return
+    return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+async def health(request): return JSONResponse({"ok": True, "live": STATE["active"] is None})
+
+app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health),
+                        *relay.app.routes, Mount("/", StaticFiles(directory=HERE / "static", html=True))],
+                middleware=[Middleware(LocalOnly)])

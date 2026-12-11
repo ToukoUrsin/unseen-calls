@@ -1,0 +1,15 @@
+FROM python:3.12-slim
+ENV PIP_NO_CACHE_DIR=1 UV_TOOL_BIN_DIR=/usr/local/bin UV_TOOL_DIR=/opt/uv-tools PYTHONUNBUFFERED=1
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates && rm -rf /var/lib/apt/lists/*
+RUN pip install uv && uv tool install --python 3.12 aider-chat && aider --version
+RUN pip install 'sentry-sdk<3' starlette uvicorn httpx pytest
+# Exercism Python exercises from the Aider polyglot benchmark; the live demo offers the ones whose text has no URL
+ARG PG_SHA=7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f
+RUN git clone -q https://github.com/Aider-AI/polyglot-benchmark /tmp/pg && cd /tmp/pg && git checkout -q $PG_SHA && mkdir -p /app/exercises && \
+    for t in beer-song book-store bottle-song dominoes list-ops pig-latin react robot-name scale-generator zebra-puzzle; do cp -r python/exercises/practice/$t /app/exercises/; done && rm -rf /tmp/pg
+WORKDIR /app
+COPY relay/relay.py bench/bare.py web/server.py ./
+COPY web/static ./static
+ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=gpt-6-luna LIVE_MODEL=gpt-6-luna SENTRY_ENV=live PORT=8080
+EXPOSE 8080
+CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8080", "--log-level", "warning"]

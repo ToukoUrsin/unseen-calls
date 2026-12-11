@@ -14,7 +14,7 @@ from starlette.responses import JSONResponse, StreamingResponse, Response
 from starlette.routing import Route
 
 UP = os.environ.get("UPSTREAM", "https://integrate.api.nvidia.com/v1")
-KEY = os.environ["NVIDIA_API_KEY"]
+KEY = os.environ.get("UPSTREAM_KEY") or os.environ["NVIDIA_API_KEY"]
 FORCE_MODEL = os.environ.get("FORCE_MODEL")  # map any harness model name to this
 LOG = open(os.environ.get("RELAY_LOG", "relay.jsonl"), "a")
 sentry_sdk.init(dsn=os.environ["SENTRY_DSN"], traces_sample_rate=1.0, send_default_pii=True,
@@ -219,7 +219,7 @@ async def chat(request):
         LOG.write(json.dumps(rec) + "\n"); LOG.flush()
         emit(run, dict(type="chat", step=run.n, kind=kind, t0=t_req, t1=t_end, in_tok=it, out_tok=ot, status=status,
                        r429=up.get("r429", 0), tools=[(x.get("function") or {}).get("name") for x in (tcs or [])],
-                       text=(content or "")[:400]))
+                       text=(content or "")[:400], head=head[:400], tools_offered=len(tools), schema=schema_chars))
 
     if not stream:
         r, info = await upstream(client.post, UP + "/chat/completions", json=body, headers=hdr); up.update(info)
