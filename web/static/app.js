@@ -43,7 +43,7 @@ function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !ok || (LV && !LV.done); b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
-  else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s. These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
+  else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
   else m.textContent = ok ? "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced as it happens." : "Live runs use exercises whose text has no links: " + LIVE_TASKS.slice(0, 4).join(", ") + "…";
 }
 
@@ -85,7 +85,7 @@ function drawLive() {
   if (!LV || LV.task !== cur) return;
   const el2 = (performance.now() - LV.started) / 1000;
   const m = $("go-msg");
-  if (!LV.done) m.textContent = "Live: " + Math.round(el2) + " s. Every bar below is a real call landing now.";
+  if (!LV.done) m.textContent = "Live: " + Math.round(el2) + " s on " + (LV.model || "a hosted model") + ". Every bar below is a real call landing now.";
   renderSheet($("sheet"), $("notes"), LV.runs, LV.lanes, {animate: false, src: "live", tmin: LV.done ? 1 : Math.max(20, el2 * 1.1)});
   if (sel && sel.src === "live") detail();
 }
@@ -168,7 +168,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     const said = res.self_sent;
     const traced = res.in_tok || run.calls.reduce((s, c) => s + c.inp, 0);
     let h = "";
-    h += "<div><span>Agent told you</span><b>" + (said ? kfmt(said) : '<i title="No token count was recorded from this agent\'s output for this run" style="font-style:normal">not recorded</i>') + "</b></div>";
+    h += "<div><span>Agent told you</span><b>" + (said ? kfmt(said) : l === "bare" ? "no agent" : '<i title="No token count was recorded from this agent\'s output for this run" style="font-style:normal">not recorded</i>') + "</b></div>";
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Tests passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
