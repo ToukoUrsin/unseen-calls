@@ -41,13 +41,14 @@ async function boot() {
 
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
-  b.disabled = !ok || (LV && !LV.done); b.textContent = "Run it live";
+  b.disabled = !!(LV && !LV.done); b.textContent = ok ? "Run it live" : "Run book store live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
-  else m.textContent = ok ? "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced as it happens." : "Live runs use exercises whose text has no links: " + LIVE_TASKS.slice(0, 4).join(", ") + "…";
+  else m.textContent = ok ? "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced into Sentry as it happens." : "This exercise links to web pages, which aider would paste in. Live runs use one of ten link-free exercises.";
 }
 
 async function goLive() {
+  if (!LIVE_TASKS.includes(cur)) { cur = "book-store"; $("task").value = cur; sel = null; history.replaceState(null, "", "?task=" + cur); draw(true); }
   const m = $("go-msg"), task = cur;
   $("go").disabled = true; m.textContent = "Starting…";
   let r;
@@ -129,20 +130,22 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
       const x0 = x(c.a), xw = x(c.a + c.wait), x1 = Math.max(x(c.b), xw + 2);
       if (c.wait > 0.3) el("line", {x1: x0, x2: xw, y1: base, y2: base, stroke: "#55534c", "stroke-width": 1, "stroke-dasharray": "1 3"}, g);
       const b = el("g", {class: "bar", tabindex: 0, role: "button",
-        "aria-label": (c.hidden ? "Hidden call, " + KIND[c.kind] : "Model call " + (i + 1)) + ", " + fmt(c.inp) + " tokens sent, " + sec(c.b - c.a)}, g);
-      const r = el("rect", {class: "hit", x: xw, y: base - h / 2, width: Math.max(2, x1 - xw), height: h, fill: c.hidden ? "url(#hatch)" : "#1c1b18"}, b);
-      if (c.hidden) { r.setAttribute("stroke", "#b8261b"); r.setAttribute("stroke-width", "1"); }
+        "aria-label": (c.hidden ? "Hidden call, " + KIND[c.kind] : "Model call " + (i + 1)) + (c.failed ? ", never answered (rate limited, " + (c.tries || 1) + " tries)" : ", " + fmt(c.inp) + " tokens sent") + ", " + sec(c.b - c.a)}, g);
+      const hh = c.failed ? 8 : h;
+      const r = el("rect", {class: "hit", x: xw, y: base - hh / 2, width: Math.max(2, x1 - xw), height: hh, fill: c.failed ? "#f6f6f3" : c.hidden ? "url(#hatch)" : "#1c1b18"}, b);
+      if (c.failed) { r.setAttribute("stroke", c.hidden ? "#b8261b" : "#55534c"); r.setAttribute("stroke-width", "1"); r.setAttribute("stroke-dasharray", "3 2"); }
+      else if (c.hidden) { r.setAttribute("stroke", "#b8261b"); r.setAttribute("stroke-width", "1"); }
       const pick = () => { sel = {l, i, src: opts.src}; detail(); sheet.querySelectorAll(".bar.sel").forEach(e => e.classList.remove("sel")); b.classList.add("sel"); };
       b.addEventListener("click", pick);
       b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
       if (sel && sel.src === opts.src && sel.l === l && sel.i === i) b.classList.add("sel");
-      if (c.hidden) hid.push({x: xw + 0.5, top: base - h / 2, kind: c.kind, inp: c.inp});
+      if (c.hidden) hid.push({x: xw + 0.5, top: base - hh / 2, kind: c.kind, inp: c.inp, failed: c.failed});
     });
     if (hid.length) {
       noteN++;
       const kinds = {};
-      for (const z of hid) { const q = kinds[z.kind] || (kinds[z.kind] = {n: 0, inp: 0}); q.n++; q.inp += z.inp; }
-      const text = Object.entries(kinds).map(([kk, q]) => q.n + " " + (q.n === 1 ? KIND[kk] : KINDS[kk] || KIND[kk]) + ", " + (q.inp ? fmt(q.inp) + " tokens" : "no reply") ).join("; ") + ", never shown";
+      for (const z of hid) { const q = kinds[z.kind] || (kinds[z.kind] = {n: 0, inp: 0, f: 0}); if (z.failed) q.f++; else { q.n++; q.inp += z.inp; } }
+      const text = Object.entries(kinds).map(([kk, q]) => (q.n ? q.n + " " + (q.n === 1 ? KIND[kk] : KINDS[kk] || KIND[kk]) + ", " + fmt(q.inp) + " tokens" : "") + (q.f ? (q.n ? " (+" : "") + q.f + " more rate-limited away" + (q.n ? ")" : "") : "")).join("; ") + ", never shown";
       notes.push({n: noteN, lane: name, text});
       const xs = hid.map(z => z.x), lo = Math.min(...xs), hi = Math.max(...xs);
       if (!narrow) {
@@ -151,12 +154,12 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
         el("line", {class: "note-l", x1: Math.min(lo, tx), x2: Math.max(hi, Math.min(lo, tx) + 8), y1: 18, y2: 18}, g);
         const t = el("text", {class: "note-t", x: tx, y: 13}, g); t.textContent = text;
       } else {
-        const t = el("text", {x: lo, y: Math.min(...hid.map(z => z.top)) - 4, "font-size": 11, fill: "#b8261b"}, g); t.textContent = noteN;
+        const t = el("text", {x: lo, y: Math.min(...hid.map(z => z.top)) - 4, "font-size": 11, fill: "#b8261b"}, g); t.textContent = "hidden, note " + noteN + " ↓";
       }
     }
     for (const t of run.tools) {
       const tx = x(t.a), tw = Math.max(1, x(t.b) - tx);
-      if (t.err) { el("circle", {cx: tx, cy: base + 22, r: 3.2, fill: "none", stroke: "#1c1b18", "stroke-width": 1.2}, g); }
+      if (t.err) { const ci = el("circle", {cx: tx, cy: base + 22, r: 3.2, fill: "none", stroke: "#1c1b18", "stroke-width": 1.2}, g); el("title", {}, ci).textContent = t.tool + " failed (" + (t.kind || "error").replace(/_/g, " ") + ")" + (t.out ? ": " + t.out.slice(0, 160) : ""); }
       el("rect", {x: tx, y: base + 15, width: tw, height: 1, fill: "#55534c"}, g);
       el("rect", {x: tx, y: base + 13, width: 1, height: 6, fill: "#55534c"}, g);
     }
@@ -172,6 +175,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Tests passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
+    if (res.trace_id) h += "<div><span>Sentry's record</span><b><a href=\"api/trace/" + esc(res.trace_id) + "\" target=\"_blank\" rel=\"noopener\">spans ↗</a></b></div>";
     dl.innerHTML = h; row.appendChild(dl);
   }
   // shared hatch pattern
@@ -207,8 +211,10 @@ function detail() {
     "<dt>Tokens back</dt><dd>" + fmt(c.out) + "</dd>" +
     "<dt>Tools offered</dt><dd>" + (c.tools_offered || "none") + (c.schema ? " (" + fmt(c.schema) + " chars of schema)" : "") + "</dd>" +
     "<dt>Tools asked for</dt><dd>" + (c.asked.length ? esc(c.asked.join(", ")) : "none") + "</dd>" +
-    (c.err ? "<dt>Error</dt><dd>" + esc(c.err) + "</dd>" : "") +
-    "</dl><div><p class=\"cap\">Start of the prompt this call sent</p><pre>" + esc((c.head || "").trim()) + "</pre>" + (c.text ? "<p class=\"cap\" style=\"margin-top:12px\">Start of the reply</p><pre>" + esc(c.text.trim()) + "</pre>" : "") + "</div>";
+    (c.failed ? "<dt>Result</dt><dd>Never answered: the free endpoint rate-limited it " + (c.tries || 1) + " times and the agent gave up</dd>" : c.err ? "<dt>Error</dt><dd>" + esc(c.err) + "</dd>" : "") +
+    (c.prompt_chars ? "<dt>Prompt size</dt><dd>" + fmt(c.prompt_chars) + " characters</dd>" : "") +
+    (c.pasted ? "<dt>Web pages pasted in</dt><dd>" + c.pasted.map(u => esc(u.replace(/[)\]]+$/, ""))).join("<br>") + "</dd>" : "") +
+    "</dl><div>" + (c.paste ? "<p class=\"cap\">The pasted page, as the model got it</p><pre>" + esc(c.paste.trim()) + "…</pre><p class=\"cap\" style=\"margin-top:12px\">Start of the prompt</p>" : "<p class=\"cap\">Start of the prompt this call sent</p>") + "<pre>" + esc((c.head || "").trim()) + "</pre>" + (c.text ? "<p class=\"cap\" style=\"margin-top:12px\">Start of the reply</p><pre>" + esc(c.text.trim()) + "</pre>" : "") + "</div>";
 }
 
 function summary() {

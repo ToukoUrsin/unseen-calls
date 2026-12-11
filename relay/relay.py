@@ -119,7 +119,7 @@ def otel_messages(msgs):
         out.append({"role": role, "parts": parts})
     return out
 
-TOOL_ERR = ("error", "traceback", "exception", "not found", "failed", "no such file", "invalid")
+from toolerr import tool_error_kind
 
 def on_request(run, body, t_req):
     msgs = body.get("messages", []); tools = body.get("tools") or []
@@ -134,13 +134,14 @@ def on_request(run, body, t_req):
                          "gen_ai.tool.input": J(args, 8000), "gen_ai.tool.output": J(out_s, 8000),
                          "gen_ai.conversation.id": run.conv, "relay.tool_output_chars": len(out_s)}.items():
                 sp.set_data(k, v)
-            low = out_s[:400].lower()
-            if bad or any(w in low for w in TOOL_ERR):
-                sp.set_status("internal_error"); run.stats["tool_errors"] += 1
+            kind = tool_error_kind(out_s, bad)
+            if kind:
+                sp.set_data("relay.tool_error_kind", kind); sp.set_status("internal_error"); run.stats["tool_errors"] += 1
+            else: sp.set_status("ok")
             sp.finish(end_timestamp=dt.datetime.fromtimestamp(t_req, dt.timezone.utc))
             LOG.write(json.dumps(dict(h=run.harness, t=run.task, tool=name, t0=t_ret, t1=t_req, args=J(args, 400),
-                                      out_chars=len(out_s), out_head=out_s[:300], error=bool(bad or any(w in low for w in TOOL_ERR)))) + "\n")
-            emit(run, dict(type="tool", tool=name, t0=t_ret, t1=t_req, error=bool(bad or any(w in low for w in TOOL_ERR))))
+                                      out_chars=len(out_s), out_head=out_s[:300], error=bool(kind))) + "\n")
+            emit(run, dict(type="tool", tool=name, t0=t_ret, t1=t_req, error=bool(kind)))
     run.pending.clear()
 
 def analyse_tool_calls(body, tcs):

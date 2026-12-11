@@ -41,10 +41,13 @@ def main(dirs):
                 kind=c.get("kind", "agent_step"), hidden=c.get("kind", "agent_step") != "agent_step",
                 inp=c.get("in_tok") or 0, out=c.get("out_tok") or 0, tools_offered=c.get("tools") or 0,
                 schema=c.get("schema_chars") or 0, asked=c.get("tool_names") or [], bad=len(c.get("bad") or []),
-                err=c.get("err"), r429=up.get("r429", 0), head=(c.get("head") or "")[:400]))
+                err=c.get("err"), r429=up.get("r429", 0), head=(c.get("head") or "")[:400], tries=up.get("attempts") or 1,
+                failed=c.get("status", 200) != 200, prompt_chars=c.get("prompt_chars"),
+                **(dict(pasted=c["pasted"], paste=c.get("paste_excerpt", "")) if c.get("pasted") else {})))
         for t in sorted(tools.get(key, []), key=lambda t: t.get("t0", 0)):
             row["tools"].append(dict(a=round(t.get("t0", t0) - t0, 2), b=round(t.get("t1", t0) - t0, 2), tool=t.get("tool"),
-                                     err=bool(t.get("error")), args=str(t.get("args", ""))[:200]))
+                                     err=bool(t.get("error")), args=str(t.get("args", ""))[:200],
+                                     **(dict(kind=t.get("error_kind"), out=(t.get("out") or "")[:240]) if t.get("error") else {})))
         sent = None
         sr = r.get("self_report")
         if sr:

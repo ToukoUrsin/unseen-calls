@@ -4,7 +4,7 @@ A live run starts the bare model and unmodified aider on one Exercism exercise, 
 (relay.py, same code as the benchmark). Every model call and tool call goes to Sentry and, as it lands, to the page
 over server-sent events. The relay routes only answer requests from this machine.
 """
-import asyncio, json, os, shutil, sys, time, uuid
+import asyncio, json, os, re, shutil, sys, time, uuid
 from pathlib import Path
 import httpx
 from starlette.applications import Starlette
@@ -20,6 +20,9 @@ HERE = Path(__file__).parent
 EX = Path(os.environ.get("EXERCISES", HERE / "exercises"))
 PORT = int(os.environ.get("PORT", "8080"))
 MODEL = os.environ.get("LIVE_MODEL", "gpt-6-luna")
+# aider gets a model name it has no metadata for, the same situation as the recorded runs on Nemotron (the relay maps
+# every name to MODEL). With a name it knows, aider sizes its chat history to the model and the hidden summaries never fire.
+AIDER_MODEL_NAME = os.environ.get("AIDER_MODEL_NAME", "unseen-live")
 LANES = ["bare", "aider"]
 RUN_TIMEOUT = int(os.environ.get("LIVE_TIMEOUT", "240"))
 DAILY_CAP = int(os.environ.get("LIVE_DAILY_CAP", "300"))
@@ -46,7 +49,7 @@ async def run_lane(rid, lane, task):
     if lane == "bare":
         cmd = [sys.executable, str(HERE / "bare.py"), base, MODEL, f"{s}.py", f"{s}_test.py", ".prompt.txt"]
     else:
-        cmd = ["aider", "--model", "openai/" + MODEL, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always", "--no-git",
+        cmd = ["aider", "--model", "openai/" + AIDER_MODEL_NAME, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always", "--no-git",
                "--no-auto-commits", "--no-show-model-warnings", "--no-check-update", "--analytics-disable", "--no-pretty",
                "--no-fancy-input", "--no-stream", "--message-file", ".prompt.txt", f"{s}.py", "--read", f"{s}_test.py"]
     orig = (w / f"{s}_test.py").read_bytes(); t0 = time.time(); said = ""
@@ -122,6 +125,34 @@ async def events(request):
 
 async def health(request): return JSONResponse({"ok": True, "live": STATE["active"] is None})
 
-app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health),
+# Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
+# that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
+SENTRY_READ_TOKEN = os.environ.get("SENTRY_READ_TOKEN"); SENTRY_ORG = os.environ.get("SENTRY_ORG", "touko-ursin")
+SENTRY_PROJECT_ID = os.environ.get("SENTRY_PROJECT_ID", "4512580045701120"); TRACE_CACHE = {}
+TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duration", "span.status", "environment",
+                "tags[gen_ai.agent.name]", "tags[gen_ai.request.model]", "tags[gen_ai.usage.input_tokens,number]",
+                "tags[gen_ai.usage.output_tokens,number]", "tags[relay.call_kind]", "tags[gen_ai.tool.name]", "tags[relay.tool_error_kind]",
+                "tags[relay.upstream_429,number]"]
+
+async def trace(request):
+    tid = request.path_params["tid"]
+    if not re.fullmatch(r"[0-9a-f]{32}", tid): return JSONResponse({"error": "not a trace id"}, status_code=400)
+    if not SENTRY_READ_TOKEN: return JSONResponse({"error": "trace view not configured"}, status_code=503)
+    hit = TRACE_CACHE.get(tid)
+    if hit and time.time() - hit[0] < 120: return JSONResponse(hit[1])
+    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid}"), ("per_page", "100"),
+         ("sort", "precise.start_ts")] + [("field", f) for f in TRACE_FIELDS]
+    async with httpx.AsyncClient() as c:
+        r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p,
+                        headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+    if r.status_code != 200: return JSONResponse({"error": "Sentry answered %d" % r.status_code}, status_code=502)
+    clean = lambda k: k.replace("tags[", "").replace(",number]", "").replace("]", "")
+    spans = [{clean(k): v for k, v in row.items() if v not in (None, "") and k in TRACE_FIELDS} for row in r.json().get("data", [])]
+    out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans,
+           "note": "Spans reach Sentry a minute or more after a run ends. Empty list: try again shortly." if not spans else None}
+    TRACE_CACHE[tid] = (time.time(), out)
+    return JSONResponse(out)
+
+app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace),
                         *relay.app.routes, Mount("/", StaticFiles(directory=HERE / "static", html=True))],
                 middleware=[Middleware(LocalOnly)])

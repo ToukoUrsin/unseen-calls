@@ -62,6 +62,15 @@ def main(dirs):
                         median_cost_usd_per_run=st.median([cost(r.get("in_tok"), r.get("out_tok")) for r in rs]),
                         median_model_s_per_run=st.median([r.get("llm_s") or 0 for r in rs]),
                         median_wall_s_per_run=st.median([r.get("harness_wall_s") or r.get("wall_s") or 0 for r in rs]))
+    # tool errors from the tool records (error_kind comes from relay/toolerr.py), not the relay's per-run counter, which
+    # used a keyword guess in the first sweep
+    tk = defaultdict(lambda: defaultdict(int)); tn = defaultdict(int)
+    for c in calls:
+        if "tool" in c:
+            tn[c.get("h")] += 1
+            if c.get("error_kind"): tk[c.get("h")][c["error_kind"]] += 1
+    for h in lanes:
+        if tn.get(h): lanes[h].update(tool_calls=tn[h], tool_errors=sum(tk[h].values()), tool_error_kinds=dict(tk[h]))
     # model latency: calls that got through on the first try without queueing (clean_calls), and how much of all
     # time inside model calls was spent waiting on the free endpoint's rate limits (queue + 429 backoff)
     lat, tot, wait = defaultdict(list), defaultdict(float), defaultdict(float)

@@ -3,6 +3,8 @@ Usage: SENTRY_AUTH_TOKEN=... python3 analysis/from_sentry.py ENVIRONMENT OUT_DIR
 Writes the same shapes the relay writes locally, so analyse.py and export_web.py run on either.
 """
 import json, os, re, sys, urllib.parse, urllib.request
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "relay"))
+from toolerr import tool_error_kind  # the same check the relay uses now; spans sent before it carry the old keyword guess
 
 ORG = "touko-ursin"; PERIOD = "14d"
 args = sys.argv[1:]
@@ -37,13 +39,23 @@ runs = q(f"span.op:gen_ai.invoke_agent environment:{ENV}",
           B("relay.passed"), B("relay.test_file_modified")] + [N("relay." + k) for k in RUN_NUM])
 chats = q(f"span.op:gen_ai.chat environment:{ENV}",
           ["trace", "precise.start_ts", "precise.finish_ts", "span.status", S("gen_ai.agent.name"), S("relay.call_kind"), S("relay.prompt_head"),
-           S("gen_ai.response.tool_calls"), S("relay.bad_tool_calls"), S("relay.upstream_error")] +
+           S("gen_ai.response.tool_calls"), S("relay.bad_tool_calls"), S("relay.upstream_error"), S("gen_ai.input.messages")] +
           [N(k) for k in ["gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens", "gen_ai.usage.input_tokens.cached",
                           "gen_ai.usage.output_tokens.reasoning", "relay.step", "relay.tools_count", "relay.tools_schema_chars",
                           "relay.queue_s", "relay.backoff_s", "relay.upstream_429", "relay.upstream_attempts", "relay.messages_count"]])
 tools = q(f"span.op:gen_ai.execute_tool environment:{ENV}",
-          ["trace", "precise.start_ts", "precise.finish_ts", "span.status", S("gen_ai.tool.name"), S("gen_ai.tool.input"), N("relay.tool_output_chars")])
+          ["trace", "precise.start_ts", "precise.finish_ts", "span.status", S("gen_ai.tool.name"), S("gen_ai.tool.input"), S("gen_ai.tool.output"), N("relay.tool_output_chars")])
 by_trace = {}
+
+def pasted_pages(m):
+    """aider pastes a fetched web page into the prompt as "Here is the content of URL:". The span keeps the first 20,000
+    characters of the input and notes how many it cut, so the URLs listed are the ones inside that window."""
+    m = m or ""
+    cut = re.search(r"\.\.\.\[cut (\d+) chars\]$", m)
+    total = len(m) - (len(cut.group(0)) if cut else 0) + (int(cut.group(1)) if cut else 0)
+    urls = re.findall(r"Here is the content of (\S+?):?\\n", m)
+    i = m.find("Here is the content of ")
+    return dict(prompt_chars=total, pasted=urls, paste_excerpt=(m[i:i + 700].replace("\\n", "\n") if i >= 0 else ""))
 seen = set()
 os.makedirs(OUT, exist_ok=True)
 with open(OUT + "/results.jsonl", "w") as f:
@@ -81,11 +93,13 @@ with open(OUT + "/relay.jsonl", "w") as f:
                                 up=up, in_tok=int(c[N("gen_ai.usage.input_tokens")] or 0), out_tok=int(c[N("gen_ai.usage.output_tokens")] or 0),
                                 cached=int(c[N("gen_ai.usage.input_tokens.cached")] or 0), reasoning=int(c[N("gen_ai.usage.output_tokens.reasoning")] or 0),
                                 s=round(c["precise.finish_ts"] - c["precise.start_ts"], 2), n_tool_calls=len(names), tool_names=names,
-                                bad=[bad] if bad else [], err=(c[S("relay.upstream_error")] or None))) + "\n")
+                                bad=[bad] if bad else [], err=(c[S("relay.upstream_error")] or None),
+                                **pasted_pages(c[S("gen_ai.input.messages")]))) + "\n")
     for x in tools:
         if x["trace"] not in by_trace: continue
         h, t = by_trace[x["trace"]]
         f.write(json.dumps(dict(h=h, t=t, tool=x[S("gen_ai.tool.name")], t0=x["precise.start_ts"], t1=x["precise.finish_ts"],
-                                args=(x[S("gen_ai.tool.input")] or "")[:400], out_chars=int(x[N("relay.tool_output_chars")] or 0),
-                                error=x["span.status"] not in ("ok",))) + "\n")
+                                args=(x[S("gen_ai.tool.input")] or "")[:400], out_chars=int(x[N("relay.tool_output_chars")] or 0), out=(x[S("gen_ai.tool.output")] or "")[:1500],
+                                error_kind=tool_error_kind(x[S("gen_ai.tool.output")] or ""),
+                                error=bool(tool_error_kind(x[S("gen_ai.tool.output")] or "")))) + "\n")
 print(f"{ENV}: {len(runs)} runs, {len(chats)} model calls, {len(tools)} tool calls -> {OUT}", file=sys.stderr)
