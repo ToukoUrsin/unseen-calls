@@ -8,6 +8,10 @@ d = P["aider_minus_aider_fix_input_tokens"]
 ratio = a["median_input_tokens_per_run"] / fx["median_input_tokens_per_run"]
 K = N["calls_by_kind"]["aider"]; hid, tot = a["hidden_input_tokens"], a["input_tokens"]
 row = lambda n, x: f"| {n} | {x['runs']} | {x['solved']} | {f(x['median_input_tokens_per_run'])} |"
+TIMES = " · ".join(f"{n} {x['median_wall_s_per_run'] / 60:.1f} min" for n, x in [("bare", b), ("aider", a), ("aider, two settings", fx), ("opencode", oc), ("goose", gs)])
+WAIT = 100 * N["rate_limit_wait_share_all"]
+COST_ALL = sum(x["cost_usd"] for x in L.values())
+PRICE = "$0.025 per million input tokens, $0.10 per million output"
 print(f"""# Unseen calls
 
 Traces unmodified coding agents (aider, opencode, goose) into Sentry Agent Tracing, including the model calls their users never see.
@@ -31,9 +35,13 @@ Reproduce: `bench/run.sh` (needs an OpenAI-compatible endpoint and a Sentry DSN;
     SENTRY_AUTH_TOKEN=... python3 analysis/from_sentry.py sweep-2 runs/sweep-2/out   # per-run results rebuilt from the Sentry spans
     python3 analysis/analyse.py runs/sweep-2/out > web/static/data/numbers.json
 
+## Time and cost
+
+Median time per run: {TIMES}. {WAIT:.0f}% of the time inside model calls was the relay waiting out the free endpoint's 429s (queue and backoff time are on each span). The endpoint is free, so `analyse.py` prices the tokens at OpenRouter's list price for it ({PRICE}, read 2026-12-11): all {N['n_runs']} runs ${COST_ALL:.2f}; aider ${a['cost_usd']:.2f}, of which its hidden summaries ${a['hidden_cost_usd']:.2f}.
+
 ## How it works
 
-`relay/relay.py` is an OpenAI-compatible proxy (Starlette + sentry-sdk). Point an agent's base URL at it. For every run it opens a Sentry transaction with a `gen_ai.invoke_agent` span; every model request becomes a `gen_ai.chat` span with model, token usage, cost and the full input and output messages; every tool the model asks for becomes a `gen_ai.execute_tool` span that closes when the result comes back (failed if the result is an error or the arguments are not valid JSON). Requests that match a harness's summary or title prompt get `relay.call_kind` and a span name ending in "not shown to user". 429s from the upstream are retried inside the relay and counted on the span.
+`relay/relay.py` is an OpenAI-compatible proxy (Starlette + sentry-sdk). Point an agent's base URL at it. For every run it opens a Sentry transaction with a `gen_ai.invoke_agent` span; every model request becomes a `gen_ai.chat` span with model, token usage and the full input and output messages; every tool the model asks for becomes a `gen_ai.execute_tool` span that closes when the result comes back (failed if the result is an error or the arguments are not valid JSON). Requests that match a harness's summary or title prompt get `relay.call_kind` and a span name ending in "not shown to user". 429s from the upstream are retried inside the relay and counted on the span.
 
 `web/` is the live page: every recorded run as a waterfall per lane, hidden calls in red, and a button that starts one live bare vs aider run whose calls stream onto the page as they reach Sentry.
 
@@ -43,7 +51,7 @@ All runs are real: unmodified aider, opencode and goose from their official inst
 
 ## Limits
 
-One model, Python only, mostly one run per lane per task. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Cost figures are Sentry's list-price estimates.
+One model, Python only, mostly one run per lane per task. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 """)

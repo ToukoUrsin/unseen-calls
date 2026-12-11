@@ -5,6 +5,12 @@ Every number in the README, the post and the web page comes from this file.
 import json, random, re, statistics as st, sys
 from collections import defaultdict
 
+# OpenRouter list price for nvidia/nemotron-3.5-lightning (openrouter.ai/api/v1/models, read 2026-12-11), USD per token.
+# The runs used NVIDIA's free endpoint; Sentry has no price for this model, so cost is computed here at that list price.
+PRICE_IN, PRICE_OUT, PRICE_SRC = 0.025e-6, 0.10e-6, "OpenRouter list price for nvidia/nemotron-3.5-lightning, $0.025/M input, $0.10/M output, read 2026-12-11"
+cost = lambda i, o: (i or 0) * PRICE_IN + (o or 0) * PRICE_OUT
+pct = lambda xs, p: sorted(xs)[min(len(xs) - 1, int(p * len(xs)))] if xs else None
+
 def load(dirs):
     runs, calls = [], []
     for d in dirs:
@@ -51,7 +57,25 @@ def main(dirs):
                         calls=sum(r.get("calls", 0) for r in rs), hidden_calls=sum(r.get("hidden_calls", 0) for r in rs),
                         tool_calls=sum(r.get("tool_calls", 0) for r in rs), tool_errors=sum(r.get("tool_errors", 0) for r in rs),
                         bad_tool_calls=sum(r.get("bad_tool_calls", 0) for r in rs),
-                        upstream_429_absorbed=sum(r.get("upstream_429", 0) for r in rs))
+                        upstream_429_absorbed=sum(r.get("upstream_429", 0) for r in rs),
+                        cost_usd=cost(tin, tout), hidden_cost_usd=cost(hid, sum(r.get("hidden_out_tok", 0) or 0 for r in rs)),
+                        median_cost_usd_per_run=st.median([cost(r.get("in_tok"), r.get("out_tok")) for r in rs]),
+                        median_model_s_per_run=st.median([r.get("llm_s") or 0 for r in rs]),
+                        median_wall_s_per_run=st.median([r.get("harness_wall_s") or r.get("wall_s") or 0 for r in rs]))
+    # model latency: calls that got through on the first try without queueing (clean_calls), and how much of all
+    # time inside model calls was spent waiting on the free endpoint's rate limits (queue + 429 backoff)
+    lat, tot, wait = defaultdict(list), defaultdict(float), defaultdict(float)
+    for c in calls:
+        up = c.get("up") or {}
+        if not up: continue
+        h = c.get("h"); tot[h] += c.get("s") or 0; wait[h] += min(c.get("s") or 0, (up.get("queue_s") or 0) + (up.get("backoff_s") or 0))
+        if up.get("attempts", 1) <= 1 and not up.get("queue_s"): lat[h].append(c.get("s") or 0)
+    for h in lanes:
+        xs = lat.get(h, [])
+        lanes[h].update(clean_calls=len(xs), median_clean_call_s=(st.median(xs) if xs else None), p95_clean_call_s=pct(xs, 0.95),
+                        rate_limit_wait_share=(wait[h] / tot[h] if tot[h] else None))
+    T, W = sum(tot.values()), sum(wait.values())
+    rate_limit_wait_share_all = W / T if T else None
     # paired per task (and rep) comparisons
     key = lambda r: (r.get("task"), r.get("rep"))
     idx = {h: {key(r): r for r in rs} for h, rs in by.items()}
@@ -77,7 +101,7 @@ def main(dirs):
                aider_self_report_vs_trace=dict(n=len(gap), mean_unreported=(st.mean(diffs) if diffs else None), ci95=boot_ci(diffs),
                                                total_self_reported=sum(g["self_reported_sent"] for g in gap),
                                                total_traced=sum(g["traced_input"] for g in gap), runs=gap),
-               calls_by_kind={}, n_runs=len(runs), n_calls=len(calls))
+               calls_by_kind={}, n_runs=len(runs), n_calls=len(calls), price=PRICE_SRC, rate_limit_wait_share_all=rate_limit_wait_share_all)
     kinds = defaultdict(lambda: defaultdict(lambda: [0, 0]))
     for c in calls:
         kinds[c.get("h")][c.get("kind", "agent_step")][0] += 1
