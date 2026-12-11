@@ -49,8 +49,12 @@ async def run_lane(rid, lane, task):
     if lane == "bare":
         cmd = [sys.executable, str(HERE / "bare.py"), base, MODEL, f"{s}.py", f"{s}_test.py", ".prompt.txt"]
     else:
-        cmd = ["aider", "--model", "openai/" + AIDER_MODEL_NAME, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always", "--no-git",
-               "--no-auto-commits", "--no-show-model-warnings", "--no-check-update", "--analytics-disable", "--no-pretty",
+        # git on, as aider is installed and used: every edit is committed with a message the model writes in a call you never see
+        for g in (["init", "-q"], ["add", "-A"], ["-c", "user.name=live", "-c", "user.email=live@example.invalid", "commit", "-qm", "exercise"]):
+            await (await asyncio.create_subprocess_exec("git", *g, cwd=w)).wait()
+        env.update(GIT_AUTHOR_NAME="live", GIT_AUTHOR_EMAIL="live@example.invalid", GIT_COMMITTER_NAME="live", GIT_COMMITTER_EMAIL="live@example.invalid")
+        cmd = ["aider", "--model", "openai/" + AIDER_MODEL_NAME, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always",
+               "--no-show-model-warnings", "--no-check-update", "--analytics-disable", "--no-pretty",
                "--no-fancy-input", "--no-stream", "--message-file", ".prompt.txt", f"{s}.py", "--read", f"{s}_test.py"]
     orig = (w / f"{s}_test.py").read_bytes(); t0 = time.time(); said = ""
     try:
