@@ -8,7 +8,7 @@ body = {"model": model, "messages": [{"role": "user", "content": msg}]}
 req = urllib.request.Request(base + "/chat/completions", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
 for i in range(6):
     try:
-        r = json.load(urllib.request.urlopen(req, timeout=600)); break
+        r = json.load(urllib.request.urlopen(req, timeout=3000)); break
     except urllib.error.HTTPError as e:
         if e.code == 429: import time; time.sleep(5 * 2 ** i); continue
         raise

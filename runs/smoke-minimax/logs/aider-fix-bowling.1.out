@@ -1,0 +1,124 @@
+Analytics have been permanently disabled.
+
+Aider v0.86.2
+Model: openai/minimaxai/minimax-m3.1-flash with whole edit format
+Git repo: none
+Repo-map: disabled
+Added bowling.py to the chat.
+Added bowling_test.py to the chat (read-only).
+
+
+https://aider.chat/HISTORY.html#release-notes
+
+
+--------------
+► **THINKING**
+
+I’ll implement the game state and validation in `bowling.py`, then calculate the
+score from the recorded rolls.
+
+------------
+► **ANSWER**
+
+`bowling.py` now tracks all rolls, validates frame and fill-ball rules, and 
+calculates the score only when the game is complete. The tenth frame supports 
+the required bonus rolls without granting additional fill balls.
+
+
+
+bowling.py
+
+```diff
+@@ -1,9 +1,80 @@
+ class BowlingGame:
+     def __init__(self):
+-        pass
++        self.rolls = []
+ 
+     def roll(self, pins):
+-        pass
++        if not isinstance(pins, int) or isinstance(pins, bool):
++            raise ValueError("pins must be an integer")
++        if pins < 0 or pins > 10:
++            raise ValueError("a roll must knock down between 0 and 10 pins")
++
++        if self._game_complete():
++            raise ValueError("cannot roll after the game is complete")
++
++        if len(self.rolls) < 18:
++            self._roll_regular_frame(pins)
++        else:
++            self._roll_tenth_frame(pins)
++
++        self.rolls.append(pins)
+ 
+     def score(self):
+-        pass
++        if not self._game_complete():
++            raise ValueError("cannot score an incomplete game")
++
++        total = 0
++        roll_index = 0
++
++        for _ in range(10):
++            if self.rolls[roll_index] == 10:
++                total += 10 + self.rolls[roll_index + 1] + 
+self.rolls[roll_index + 2]
++                roll_index += 1
++            elif self.rolls[roll_index] + self.rolls[roll_index + 1] == 10:
++                total += 10 + self.rolls[roll_index + 2]
++                roll_index += 2
++            else:
++                total += self.rolls[roll_index] + self.rolls[roll_index + 1]
++                roll_index += 2
++
++        return total
++
++    def _roll_regular_frame(self, pins):
++        if len(self.rolls) % 2 == 0:
++            return
++
++        if self.rolls[-1] + pins > 10:
++            raise ValueError("a frame cannot knock down more than 10 pins")
++
++    def _roll_tenth_frame(self, pins):
++        tenth_frame_rolls = self.rolls[18:]
++
++        if len(tenth_frame_rolls) == 0:
++            return
++
++        if tenth_frame_rolls[0] == 10:
++            if len(tenth_frame_rolls) == 1:
++                return
++            if tenth_frame_rolls[1] != 10 and tenth_frame_rolls[1] + pins > 10:
++                raise ValueError("invalid fill balls after a strike")
++            return
++
++        if len(tenth_frame_rolls) == 1:
++            if tenth_frame_rolls[0] + pins > 10:
++                raise ValueError("a frame cannot knock down more than 10 pins")
++            return
++
++        if tenth_frame_rolls[0] + tenth_frame_rolls[1] == 10:
++            return
++
++        raise ValueError("cannot roll after an open tenth frame")
++
++    def _game_complete(self):
++        if len(self.rolls) < 20:
++            return False
++
++        tenth_frame_rolls = self.rolls[18:]
++        if tenth_frame_rolls[0] == 10:
++            return len(tenth_frame_rolls) == 3
++        if tenth_frame_rolls[0] + tenth_frame_rolls[1] == 10:
++            return len(tenth_frame_rolls) == 3
++        return len(tenth_frame_rolls) == 2
+```
+
+
+Tokens: 5.0k sent, 781 received.
+Applied edit to bowling.py
+Summarization failed for model openai/minimaxai/minimax-m3.1-flash: cannot schedule new futures after shutdown
+Summarization failed for model openai/minimaxai/minimax-m3.1-flash: cannot schedule new futures after shutdown
+summarizer unexpectedly failed for all models

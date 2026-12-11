@@ -89,6 +89,15 @@ class Run:
                           first_system_chars=0, first_user_chars=0, empty_responses=0)
         self.t0 = time.time()
 
+LISTENERS = {}  # (harness, run) -> asyncio.Queue, used by the live web demo to stream spans as they land
+
+def emit(run, ev):
+    q = LISTENERS.get((run.harness, run.task))
+    if q is not None:
+        ev = dict(ev, harness=run.harness, run=run.task, conv=run.conv)
+        try: q.put_nowait(ev)
+        except Exception: pass
+
 def get_run(h, t):
     k = (h, t)
     if k not in RUNS: RUNS[k] = Run(h, t)
@@ -113,6 +122,9 @@ def on_request(run, body, t_req):
             if bad or any(w in low for w in TOOL_ERR):
                 sp.set_status("internal_error"); run.stats["tool_errors"] += 1
             sp.finish(end_timestamp=dt.datetime.fromtimestamp(t_req, dt.timezone.utc))
+            LOG.write(json.dumps(dict(h=run.harness, t=run.task, tool=name, t0=t_ret, t1=t_req, args=J(args, 400),
+                                      out_chars=len(out_s), out_head=out_s[:300], error=bool(bad or any(w in low for w in TOOL_ERR)))) + "\n")
+            emit(run, dict(type="tool", tool=name, t0=t_ret, t1=t_req, error=bool(bad or any(w in low for w in TOOL_ERR))))
     run.pending.clear()
 
 def analyse_tool_calls(body, tcs):
@@ -205,6 +217,9 @@ async def chat(request):
                    n_tool_calls=len(tcs or []), bad=bad_list, err=(str(err)[:300] if err else None),
                    content_chars=len(content or ""), tool_names=[(x.get("function") or {}).get("name") for x in (tcs or [])])
         LOG.write(json.dumps(rec) + "\n"); LOG.flush()
+        emit(run, dict(type="chat", step=run.n, kind=kind, t0=t_req, t1=t_end, in_tok=it, out_tok=ot, status=status,
+                       r429=up.get("r429", 0), tools=[(x.get("function") or {}).get("name") for x in (tcs or [])],
+                       text=(content or "")[:400]))
 
     if not stream:
         r, info = await upstream(client.post, UP + "/chat/completions", json=body, headers=hdr); up.update(info)
@@ -282,6 +297,7 @@ async def end(request):
     trace = run.txn.trace_id
     st.update(trace_id=trace, conv=run.conv, harness=h, task=t)
     LOG.write(json.dumps({"END": st}) + "\n"); LOG.flush()
+    emit(run, dict(type="end", **{k: v for k, v in st.items() if isinstance(v, (int, float, str, bool)) or v is None}))
     await asyncio.to_thread(sentry_sdk.flush, 10)
     return JSONResponse(st)
 
