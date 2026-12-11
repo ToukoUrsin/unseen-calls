@@ -42,7 +42,7 @@ async function boot() {
   document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
   fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
     if (!h) return; const a = h.all, p = $("haiku");
-    p.innerHTML = "On Claude Haiku 4.5, a model aider knows, three long aider chats still sent " + Math.round(100 * a.hidden_share_in) +
+    p.innerHTML = "On Claude Haiku 4.5, a model aider knows, " + a.sessions + " aider chats still sent " + Math.round(100 * a.hidden_share_in) +
       "% of their input in calls you never see. aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>; the API counted <b>$" + a.cost_usd.toFixed(2) + "</b>.";
     p.hidden = false; haiku(h);
   }).catch(() => {});
@@ -256,10 +256,12 @@ async function spans(tid, lane, tries = 0) {
 
 function haiku(h) {
   const box = $("haiku-t"); if (!box) return;
-  const r = ["s1", "s2", "s3"].map((k, i) => [String(i + 1), h[k]]).concat([["All three", h.all]]);
+  const ss = h.all.sessions_list || ["s1", "s2", "s3"];
+  const r = ss.map((k, i) => [String(i + 1), h[k]]).concat([["All " + ss.length, h.all]]);
+  const hh = $("hk-h"); if (hh) hh.textContent = ss.length + " ordinary aider chats on Claude Haiku 4.5";
   const n = x => x.by_kind; let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>Share of tokens in hidden calls</th><th>aider showed</th><th>The API counted</th></tr></thead><tbody>";
   for (const [name, x] of r) t += "<tr><td>" + name + "</td><td>" + x.calls + "</td><td class=\"red\">" + n(x).commit_message.n + "</td><td class=\"red\">" + n(x).summary.n + "</td><td class=\"red\">" + Math.round(100 * x.hidden_share_in) + "%</td><td>$" + x.aider_said_session_cost.toFixed(2) + "</td><td><b>$" + x.cost_usd.toFixed(2) + "</b></td></tr>";
-  t += "</tbody></table></div><p class=\"sum-note\">Stock aider, git on, eight tasks from aider's benchmark per chat. Each chat ended with aider's own error: \"summarizer unexpectedly failed for all models\". Token prices: Haiku 4.5 list price, $" + h.all.price_in_per_m + " in and $" + h.all.price_out_per_m + " out per million.</p>";
+  t += "</tbody></table></div><p class=\"sum-note\">Stock aider, git on, eight tasks from aider's benchmark per chat. In every chat aider showed less than the API counted" + (h.all.said_under_share_min != null ? ", by " + Math.round(100 * h.all.said_under_share_min) + "% to " + Math.round(100 * h.all.said_under_share_max) + "%" : "") + ". Each chat ended with aider's own error: \"summarizer unexpectedly failed for all models\". Token prices: Haiku 4.5 list price, $" + h.all.price_in_per_m + " in and $" + h.all.price_out_per_m + " out per million.</p>";
   box.innerHTML = t; box.parentElement.hidden = false;
 }
 

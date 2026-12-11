@@ -9,7 +9,7 @@ for t in "$@"; do s=${t//-/_}
   mkdir -p $t; cp -r /tmp/pg/python/exercises/practice/$t/. $t/
   { echo "/add $t/$s.py"; echo "/read-only $t/${s}_test.py $t/.docs/instructions.md"
     echo "Implement $t/$s.py so the tests in $t/${s}_test.py pass, following $t/.docs/instructions.md. Do not change the test file. Use only the Python standard library."
-    echo "/test python3 -m pytest -q -p no:cacheprovider $t/${s}_test.py"
+    echo "/test timeout 300 python3 -m pytest -q -p no:cacheprovider $t/${s}_test.py"
     echo "/drop"; } >> turns.txt
 done
 mv turns.txt ../turns-$S.txt

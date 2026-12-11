@@ -1,4 +1,4 @@
-"""Numbers for the session study: stock aider on Claude Haiku 4.5 (a model aider knows), three chats of eight tasks.
+"""Numbers for the session study: stock aider on Claude Haiku 4.5 (a model aider knows), twelve chats of eight tasks.
 python3 analysis/sessions.py runs/sessions-haiku > web/static/data/sessions_haiku.json"""
 import json,collections,re,sys,os
 D=sys.argv[1]
@@ -29,8 +29,9 @@ for s in sorted(set(c['t'] for c in calls)):
     a['retries_429']=sum(r['up']['r429'] for r in recs if 'END' not in r and r['t']==s)
     out[s]=a
 out['all']=agg(calls)
-out['all']['aider_said_sent']=sum(out[s]['aider_said_sent'] for s in ['s1','s2','s3'])
-out['all']['aider_said_session_cost']=round(sum(out[s]['aider_said_session_cost'] or 0 for s in ['s1','s2','s3']),4)
+SS=sorted([s for s in out if s!='all'], key=lambda s:int(s[1:]))
+out['all']['aider_said_sent']=sum(out[s]['aider_said_sent'] for s in SS)
+out['all']['aider_said_session_cost']=round(sum(out[s]['aider_said_session_cost'] or 0 for s in SS),4)
 res=[json.loads(l) for l in open(os.path.join(D,'results.jsonl')) if l.strip()]
 out['results']=[{k:r.get(k) for k in ('task','tasks','tasks_passed','tests_passed','tests_failed','harness_wall_s','test_files_modified','git_commits','trace_id','conv')} for r in res]
 
@@ -40,7 +41,10 @@ A['visible_cost_usd']=round(A['cost_usd']-A['hidden_cost_usd'],4)
 A['undercount_visible_usd']=round(A['visible_cost_usd']-A['aider_said_session_cost'],4)
 A['hidden_calls']=bk['summary']['n']+bk['commit_message']['n']
 A['commit_share_in']=round(bk['commit_message']['in_tok']/A['in_tok'],4)
-A['sessions']=3; A['tasks']=sum(r['tasks'] for r in out['results']); A['tasks_passed']=sum(r['tasks_passed'] for r in out['results'])
-A['sessions_with_issue_3700_error']=sum(1 for s in ('s1','s2','s3') if out[s]['summarizer_failed_at_exit'])
+A['sessions']=len(SS); A['tasks']=sum(r['tasks'] for r in out['results']); A['tasks_passed']=sum(r['tasks_passed'] for r in out['results'])
+A['sessions_with_issue_3700_error']=sum(1 for s in SS if out[s]['summarizer_failed_at_exit'])
+hs=sorted(out[s]['hidden_share_in'] for s in SS); A['hidden_share_min']=hs[0]; A['hidden_share_max']=hs[-1]; A['hidden_share_median']=hs[len(hs)//2] if len(hs)%2 else round((hs[len(hs)//2-1]+hs[len(hs)//2])/2,4)
+gap=[(out[s]['cost_usd']-(out[s]['aider_said_session_cost'] or 0))/out[s]['cost_usd'] for s in SS]; A['said_under_share_min']=round(min(gap),4); A['said_under_share_max']=round(max(gap),4)
+A['sessions_list']=SS
 A['preamble_tokens_subtracted_per_call']=OVH; A['price_in_per_m']=PIN; A['price_out_per_m']=POUT
 print(json.dumps(out,indent=1))
