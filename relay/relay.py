@@ -316,7 +316,8 @@ async def end(request):
     run.txn.set_tag("lane", h); run.txn.set_tag("run", t)
     passed = info.get("passed")
     run.txn.set_tag("result", "pass" if passed else "fail")
-    if not passed: run.agent.set_status("internal_error")
+    # failing tests are the agent's result, not an agent error: the span only goes red when the agent itself crashed or timed out
+    run.agent.set_status("internal_error" if info.get("exit_code") not in (0, None) else "ok")
     run.agent.finish(); run.txn.finish()
     trace = run.txn.trace_id
     st.update(trace_id=trace, conv=run.conv, harness=h, task=t)

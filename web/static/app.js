@@ -31,11 +31,12 @@ async function boot() {
   for (const t of D.tasks) { const o = document.createElement("option"); o.value = t; o.textContent = t.replace(/-/g, " "); s.appendChild(o); }
   const want = new URLSearchParams(location.search).get("task");
   const full = D.tasks.filter(t => D.lanes.every(l => (D.runs[t] || {})[l]));
-  cur = D.tasks.includes(want) ? want : (full[0] || D.tasks[0]);
+  cur = D.tasks.includes(want) ? want : (full.includes("beer-song") ? "beer-song" : full[0] || D.tasks[0]);   // land on one that can also run live
   s.value = cur;
   s.addEventListener("change", () => { cur = s.value; sel = null; if (LV && LV.done) LV = null; history.replaceState(null, "", "?task=" + cur); draw(true); liveButton(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(false), 120); });
   $("go").addEventListener("click", goLive);
+  $("go-msg").addEventListener("click", e => { const a = e.target.closest("a.pick"); if (!a) return; e.preventDefault(); s.value = a.dataset.t; s.dispatchEvent(new Event("change")); $("go").focus(); });
   draw(true); summary(); liveButton();
   fetch("healthz").then(x => x.json()).then(h => { if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
   document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
@@ -49,14 +50,15 @@ async function boot() {
 
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
-  b.disabled = !!(LV && !LV.done); b.textContent = ok ? "Run it live" : "Run live: book store";
+  b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
-  else m.textContent = ok ? "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced into Sentry as it happens." : "This exercise links to web pages, which aider would paste in. Live runs use one of ten link-free exercises.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced into Sentry as it happens.";
+  else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
 async function goLive() {
-  if (!LIVE_TASKS.includes(cur)) { cur = "book-store"; $("task").value = cur; sel = null; history.replaceState(null, "", "?task=" + cur); draw(true); }
+  if (!LIVE_TASKS.includes(cur) || (LV && !LV.done)) return;   // only link-free exercises run live; one run per tab
   const m = $("go-msg");
   $("go").disabled = true; m.textContent = "Starting…";
   let r;
@@ -189,7 +191,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     if (said) h += "<div><span>Agent told you</span><b>" + kfmt(said) + "</b></div>";   // only when the agent's own count is in its saved output
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
-    h += "<div><span>Tests passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
+    h += "<div><span>Test cases passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
     if (res.trace_id) h += "<div><span>Sentry's record</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"api/trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
     dl.innerHTML = h; row.appendChild(dl);
   }
@@ -232,17 +234,23 @@ function detail() {
     "</dl><div>" + (c.paste ? "<p class=\"cap\">The pasted page, as the model got it</p><pre>" + esc(c.paste.trim()) + "…</pre><p class=\"cap\" style=\"margin-top:12px\">Start of the prompt</p>" : "<p class=\"cap\">Start of the prompt this call sent</p>") + "<pre>" + esc((c.head || "").trim()) + "</pre>" + (c.text ? "<p class=\"cap\" style=\"margin-top:12px\">Start of the reply</p><pre>" + esc(c.text.trim()) + "</pre>" : "") + "</div>";
 }
 
-async function spans(tid, lane) {
-  const box = $("detail"); box.hidden = false; sel = null;
-  box.innerHTML = "<h3>" + esc(lane) + ": the spans Sentry stored for this run</h3><p class=\"cap\">Loading from Sentry…</p>";
-  box.scrollIntoView({block: "nearest", behavior: "smooth"});
+async function spans(tid, lane, tries = 0) {
+  const box = $("detail"), H = "<h3 data-sp=\"" + esc(tid) + "\">" + esc(lane) + ": the spans Sentry stored for this run</h3>";
+  if (tries && !box.querySelector("[data-sp=\"" + tid + "\"]")) return;   // the visitor opened something else meanwhile
+  box.hidden = false; sel = null;
+  if (!tries) { box.innerHTML = H + "<p class=\"cap\">Loading from Sentry…</p>"; box.scrollIntoView({block: "nearest", behavior: "smooth"}); }
   let j; try { j = await (await fetch("api/trace/" + tid)).json(); } catch (e) { j = {error: "Could not reach Sentry."}; }
-  if (j.error || !j.spans || !j.spans.length) { box.innerHTML = "<h3>" + esc(lane) + ": the spans Sentry stored for this run</h3><p class=\"cap\">" + esc(j.error || j.note || "No spans yet.") + "</p>"; return; }
+  if (j.error || !j.spans || !j.spans.length) {
+    const again = !j.error && tries < 12;   // fresh live runs reach Sentry a minute or two after they end: keep checking
+    box.innerHTML = H + "<p class=\"cap\">" + esc(j.error || j.note || "No spans yet.") + (again ? " Checking again every 15 s…" : "") + "</p>";
+    if (again) setTimeout(() => spans(tid, lane, tries + 1), 15000);
+    return;
+  }
   const rows = j.spans.filter(s => s["span.op"] !== "function").map(s => {
     const hidden = s["relay.call_kind"] && s["relay.call_kind"] !== "agent_step";
     return "<tr" + (hidden ? " class=\"red\"" : "") + "><td>" + esc(s["span.op"] || "") + "</td><td>" + esc(s["span.description"] || "") + "</td><td>" + (s["gen_ai.usage.input_tokens"] != null ? fmt(s["gen_ai.usage.input_tokens"]) : "") +
       "</td><td>" + (s["gen_ai.usage.output_tokens"] != null ? fmt(s["gen_ai.usage.output_tokens"]) : "") + "</td><td>" + esc(s["span.status"] || "") + "</td></tr>"; }).join("");
-  box.innerHTML = "<h3>" + esc(lane) + ": the spans Sentry stored for this run</h3><div class=\"tbl-wrap spans-t\"><table><thead><tr><th>op</th><th>name</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + rows +
+  box.innerHTML = H + "<div class=\"tbl-wrap spans-t\"><table><thead><tr><th>op</th><th>name</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + rows +
     "</tbody></table></div><p class=\"cap\">Read live from Sentry's API (" + esc(j.source) + ", trace " + esc(tid) + "). <a href=\"api/trace/" + esc(tid) + "\" target=\"_blank\" rel=\"noopener\">Raw JSON ↗</a></p>";
 }
 
