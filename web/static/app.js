@@ -37,6 +37,12 @@ async function boot() {
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(false), 120); });
   $("go").addEventListener("click", goLive);
   draw(true); summary(); liveButton();
+  fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
+    if (!h) return; const a = h.all, p = $("haiku");
+    p.innerHTML = "On Claude Haiku 4.5, a model aider knows, three long aider chats still sent " + Math.round(100 * a.hidden_share_in) +
+      "% of their input in calls you never see. aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>; the API counted <b>$" + a.cost_usd.toFixed(2) + "</b>.";
+    p.hidden = false;
+  }).catch(() => {});
 }
 
 function liveButton() {
