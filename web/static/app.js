@@ -37,17 +37,19 @@ async function boot() {
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(false), 120); });
   $("go").addEventListener("click", goLive);
   draw(true); summary(); liveButton();
+  fetch("healthz").then(x => x.json()).then(h => { if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
+  document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
   fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
     if (!h) return; const a = h.all, p = $("haiku");
     p.innerHTML = "On Claude Haiku 4.5, a model aider knows, three long aider chats still sent " + Math.round(100 * a.hidden_share_in) +
       "% of their input in calls you never see. aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>; the API counted <b>$" + a.cost_usd.toFixed(2) + "</b>.";
-    p.hidden = false;
+    p.hidden = false; haiku(h);
   }).catch(() => {});
 }
 
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
-  b.disabled = !!(LV && !LV.done); b.textContent = ok ? "Run it live" : "Run book store live";
+  b.disabled = !!(LV && !LV.done); b.textContent = ok ? "Run it live" : "Run live: book store";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
   else m.textContent = ok ? "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced into Sentry as it happens." : "This exercise links to web pages, which aider would paste in. Live runs use one of ten link-free exercises.";
@@ -55,21 +57,28 @@ function liveButton() {
 
 async function goLive() {
   if (!LIVE_TASKS.includes(cur)) { cur = "book-store"; $("task").value = cur; sel = null; history.replaceState(null, "", "?task=" + cur); draw(true); }
-  const m = $("go-msg"), task = cur;
+  const m = $("go-msg");
   $("go").disabled = true; m.textContent = "Starting…";
   let r;
-  try { r = await fetch("api/live", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({task})}); }
+  try { r = await fetch("api/live", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({task: cur})}); }
   catch (e) { m.textContent = "Could not reach the server. Try again."; $("go").disabled = false; return; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
-  LV = {task, rid: j.run, t0: null, runs: {}, lanes: ["bare", "aider"], done: false, started: performance.now()};
+  if (!j.joined) sessionStorage.setItem("liveRun", j.run);
+  attach(j.run, j.task || cur, j.joined ? "Someone else started this run a moment ago, so you are watching it. One live run goes at a time." : "");
+}
+
+function attach(rid, task, note) {
+  if (cur !== task) { cur = task; $("task").value = cur; history.replaceState(null, "", "?task=" + cur); }
+  const m = $("go-msg");
+  LV = {task, rid, t0: null, tstart: null, note, runs: {}, lanes: ["bare", "aider"], done: false, started: performance.now()};
   for (const l of LV.lanes) LV.runs[l] = {calls: [], tools: [], result: {}, status: "starting"};
   sel = null; $("detail").hidden = true; liveButton();
-  const es = new EventSource("api/live/" + j.run);
+  const es = new EventSource("api/live/" + rid);
   LV.timer = setInterval(drawLive, 500);
   es.onmessage = e => {
     const ev = JSON.parse(e.data), run = LV.runs[ev.harness];
-    if (ev.type === "start") { LV.t0 = ev.t; LV.model = ev.model; for (const l of LV.lanes) LV.runs[l].status = "running"; }
+    if (ev.type === "start") { LV.t0 = ev.t; LV.tstart = ev.t; LV.model = ev.model; for (const l of LV.lanes) LV.runs[l].status = "running"; }
     else if (ev.type === "chat" && run) {
       if (LV.t0 == null) LV.t0 = ev.t0;
       run.calls.push({a: ev.t0 - LV.t0, b: ev.t1 - LV.t0, wait: 0, kind: ev.kind, hidden: ev.kind !== "agent_step", inp: ev.in_tok, out: ev.out_tok,
@@ -81,7 +90,7 @@ async function goLive() {
         timeout: ev.exit_code === 124, trace_id: ev.trace_id,
         self_sent: sent ? sent.reduce((s, x) => { const q = x.match(/([0-9.]+)(k?)/); return s + parseFloat(q[1]) * (q[2] ? 1000 : 1); }, 0) : null};
       run.status = "";
-    } else if (ev.type === "done") { LV.done = true; LV.secs = (performance.now() - LV.started) / 1000; es.close(); clearInterval(LV.timer); liveButton(); }
+    } else if (ev.type === "done") { LV.done = true; LV.secs = LV.tstart ? ev.t - LV.tstart : (performance.now() - LV.started) / 1000; es.close(); clearInterval(LV.timer); liveButton(); }
     drawLive();
   };
   es.onerror = () => { if (!LV.done) { m.textContent = "Lost the live stream. The run is still traced in Sentry."; LV.done = true; clearInterval(LV.timer); liveButton(); } };
@@ -90,9 +99,9 @@ async function goLive() {
 
 function drawLive() {
   if (!LV || LV.task !== cur) return;
-  const el2 = (performance.now() - LV.started) / 1000;
+  const el2 = LV.tstart ? Date.now() / 1000 - LV.tstart : (performance.now() - LV.started) / 1000;
   const m = $("go-msg");
-  if (!LV.done) m.textContent = "Live: " + Math.round(el2) + " s on " + (LV.model || "a hosted model") + ". Every bar below is a real call landing now.";
+  if (!LV.done) m.textContent = (LV.note ? LV.note + " " : "") + "Live: " + Math.round(el2) + " s on " + (LV.model || "a hosted model") + ". Every bar below is a real call landing now.";
   renderSheet($("sheet"), $("notes"), LV.runs, LV.lanes, {animate: false, src: "live", tmin: LV.done ? 1 : Math.max(20, el2 * 1.1)});
   if (sel && sel.src === "live") detail();
 }
@@ -160,7 +169,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
         el("line", {class: "note-l", x1: Math.min(lo, tx), x2: Math.max(hi, Math.min(lo, tx) + 8), y1: 18, y2: 18}, g);
         const t = el("text", {class: "note-t", x: tx, y: 13}, g); t.textContent = text;
       } else {
-        const t = el("text", {x: lo, y: Math.min(...hid.map(z => z.top)) - 4, "font-size": 11, fill: "#b8261b"}, g); t.textContent = "hidden, note " + noteN + " ↓";
+        const t = el("text", {x: lo > W - 90 ? W - 1 : lo, y: Math.min(...hid.map(z => z.top)) - 4, "font-size": 11, fill: "#b8261b", "text-anchor": lo > W - 90 ? "end" : "start"}, g); t.textContent = "hidden, note " + noteN + " ↓";
       }
     }
     for (const t of run.tools) {
@@ -181,7 +190,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Tests passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
-    if (res.trace_id) h += "<div><span>Sentry's record</span><b><a href=\"api/trace/" + esc(res.trace_id) + "\" target=\"_blank\" rel=\"noopener\">spans ↗</a></b></div>";
+    if (res.trace_id) h += "<div><span>Sentry's record</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"api/trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
     dl.innerHTML = h; row.appendChild(dl);
   }
   // shared hatch pattern
@@ -223,11 +232,34 @@ function detail() {
     "</dl><div>" + (c.paste ? "<p class=\"cap\">The pasted page, as the model got it</p><pre>" + esc(c.paste.trim()) + "…</pre><p class=\"cap\" style=\"margin-top:12px\">Start of the prompt</p>" : "<p class=\"cap\">Start of the prompt this call sent</p>") + "<pre>" + esc((c.head || "").trim()) + "</pre>" + (c.text ? "<p class=\"cap\" style=\"margin-top:12px\">Start of the reply</p><pre>" + esc(c.text.trim()) + "</pre>" : "") + "</div>";
 }
 
+async function spans(tid, lane) {
+  const box = $("detail"); box.hidden = false; sel = null;
+  box.innerHTML = "<h3>" + esc(lane) + ": the spans Sentry stored for this run</h3><p class=\"cap\">Loading from Sentry…</p>";
+  box.scrollIntoView({block: "nearest", behavior: "smooth"});
+  let j; try { j = await (await fetch("api/trace/" + tid)).json(); } catch (e) { j = {error: "Could not reach Sentry."}; }
+  if (j.error || !j.spans || !j.spans.length) { box.innerHTML = "<h3>" + esc(lane) + ": the spans Sentry stored for this run</h3><p class=\"cap\">" + esc(j.error || j.note || "No spans yet.") + "</p>"; return; }
+  const rows = j.spans.filter(s => s["span.op"] !== "function").map(s => {
+    const hidden = s["relay.call_kind"] && s["relay.call_kind"] !== "agent_step";
+    return "<tr" + (hidden ? " class=\"red\"" : "") + "><td>" + esc(s["span.op"] || "") + "</td><td>" + esc(s["span.description"] || "") + "</td><td>" + (s["gen_ai.usage.input_tokens"] != null ? fmt(s["gen_ai.usage.input_tokens"]) : "") +
+      "</td><td>" + (s["gen_ai.usage.output_tokens"] != null ? fmt(s["gen_ai.usage.output_tokens"]) : "") + "</td><td>" + esc(s["span.status"] || "") + "</td></tr>"; }).join("");
+  box.innerHTML = "<h3>" + esc(lane) + ": the spans Sentry stored for this run</h3><div class=\"tbl-wrap spans-t\"><table><thead><tr><th>op</th><th>name</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + rows +
+    "</tbody></table></div><p class=\"cap\">Read live from Sentry's API (" + esc(j.source) + ", trace " + esc(tid) + "). <a href=\"api/trace/" + esc(tid) + "\" target=\"_blank\" rel=\"noopener\">Raw JSON ↗</a></p>";
+}
+
+function haiku(h) {
+  const box = $("haiku-t"); if (!box) return;
+  const r = ["s1", "s2", "s3"].map((k, i) => [String(i + 1), h[k]]).concat([["All three", h.all]]);
+  const n = x => x.by_kind; let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>Share of tokens in hidden calls</th><th>aider showed</th><th>The API counted</th></tr></thead><tbody>";
+  for (const [name, x] of r) t += "<tr><td>" + name + "</td><td>" + x.calls + "</td><td class=\"red\">" + n(x).commit_message.n + "</td><td class=\"red\">" + n(x).summary.n + "</td><td class=\"red\">" + Math.round(100 * x.hidden_share_in) + "%</td><td>$" + x.aider_said_session_cost.toFixed(2) + "</td><td><b>$" + x.cost_usd.toFixed(2) + "</b></td></tr>";
+  t += "</tbody></table></div><p class=\"sum-note\">Stock aider, git on, eight tasks from aider's benchmark per chat. Each chat ended with aider's own error: \"summarizer unexpectedly failed for all models\". Token prices: Haiku 4.5 list price, $" + h.all.price_in_per_m + " in and $" + h.all.price_out_per_m + " out per million.</p>";
+  box.innerHTML = t; box.parentElement.hidden = false;
+}
+
 function summary() {
   const box = $("summary");
   if (!NUM || !NUM.lanes) { box.innerHTML = '<p class="loading">Summary not published yet.</p>'; return; }
   const L = NUM.lanes, order = D.lanes.filter(l => L[l]);
-  let h = '<div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>Solved</th><th>Tokens sent per exercise, median</th><th>Hidden calls</th><th>Tokens in hidden calls</th><th>Tool errors</th></tr></thead><tbody>';
+  let h = '<div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>Solved</th><th>Tokens sent per exercise, median</th><th>Hidden calls</th><th>Share of tokens in hidden calls</th><th>Failed tool calls</th></tr></thead><tbody>';
   for (const l of order) {
     const x = L[l];
     h += "<tr><td>" + esc((LANE[l] || [l])[0]) + "</td><td>" + x.solved + " / " + x.runs + "</td><td>" + fmt(x.median_input_tokens_per_run) + "</td><td" + (x.hidden_calls ? ' class="red"' : "") + ">" + x.hidden_calls +

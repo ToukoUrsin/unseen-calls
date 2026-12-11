@@ -105,9 +105,10 @@ async def start(request):
     day = time.strftime("%Y-%m-%d")
     if STATE["day"] != day: STATE.update(day=day, count=0)
     if STATE["count"] >= DAILY_CAP: return JSONResponse({"error": "Today's live runs are used up. The recorded runs below are real."}, status_code=429)
-    if STATE["active"]: return JSONResponse({"error": "Another live run is going. Try again in a minute.", "busy": STATE["active"]}, status_code=409)
+    a = STATE["active"]
+    if a and a in LIVE: return JSONResponse({"run": a, "task": LIVE[a]["task"], "joined": True})  # one run at a time: a second visitor watches it
     rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
-    LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time())
+    LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time(), task=task)
     for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)
     asyncio.create_task(pump(rid)); asyncio.create_task(live_run(rid, task))
     return JSONResponse({"run": rid})
@@ -127,7 +128,9 @@ async def events(request):
             if await request.is_disconnected(): return
     return StreamingResponse(gen(), media_type="text/event-stream", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
-async def health(request): return JSONResponse({"ok": True, "live": STATE["active"] is None})
+async def health(request):
+    a = STATE["active"]
+    return JSONResponse({"ok": True, "live": a is None, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
