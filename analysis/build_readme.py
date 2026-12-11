@@ -1,0 +1,49 @@
+"""Writes README.md from web/static/data/numbers.json so every number in it is the measured one.
+python3 analysis/build_readme.py web/static/data/numbers.json > README.md"""
+import json, sys
+N = json.load(open(sys.argv[1])); L = N["lanes"]; P = N["paired"]
+f = lambda x: f"{x:,.0f}"
+a, fx, b, oc, gs = L["aider"], L["aider-fix"], L["bare"], L["opencode"], L["goose"]
+d = P["aider_minus_aider_fix_input_tokens"]
+ratio = a["median_input_tokens_per_run"] / fx["median_input_tokens_per_run"]
+K = N["calls_by_kind"]["aider"]; hid, tot = a["hidden_input_tokens"], a["input_tokens"]
+row = lambda n, x: f"| {n} | {x['runs']} | {x['solved']} | {f(x['median_input_tokens_per_run'])} |"
+print(f"""# Unseen calls
+
+Traces unmodified coding agents (aider, opencode, goose) into Sentry Agent Tracing, including the model calls their users never see.
+
+**Live:** https://hk-sentry-2026-12-02.fly.dev
+
+## The number
+
+On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of {f(a['median_input_tokens_per_run'])} input tokens per task; {100 * hid / tot:.0f}% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median is {f(fx['median_input_tokens_per_run'])}, about {ratio:.0f}x less. Paired by task, the difference is {f(d['mean_diff'])} tokens per task (95% bootstrap CI {f(d['ci95'][0])} to {f(d['ci95'][1])}, n={d['n']}).
+
+| lane | runs | tests passed | median input tokens |
+|---|---|---|---|
+{row("bare model, no harness", b)}
+{row("aider, as installed", a)}
+{row("aider, two settings", fx)}
+{row("opencode", oc)}
+{row("goose", gs)}
+
+Reproduce: `bench/run.sh` (needs an OpenAI-compatible endpoint and a Sentry DSN; see the env lines at its top), then
+
+    SENTRY_AUTH_TOKEN=... python3 analysis/from_sentry.py sweep-2 runs/sweep-2/out   # per-run results rebuilt from the Sentry spans
+    python3 analysis/analyse.py runs/sweep-2/out > web/static/data/numbers.json
+
+## How it works
+
+`relay/relay.py` is an OpenAI-compatible proxy (Starlette + sentry-sdk). Point an agent's base URL at it. For every run it opens a Sentry transaction with a `gen_ai.invoke_agent` span; every model request becomes a `gen_ai.chat` span with model, token usage, cost and the full input and output messages; every tool the model asks for becomes a `gen_ai.execute_tool` span that closes when the result comes back (failed if the result is an error or the arguments are not valid JSON). Requests that match a harness's summary or title prompt get `relay.call_kind` and a span name ending in "not shown to user". 429s from the upstream are retried inside the relay and counted on the span.
+
+`web/` is the live page: every recorded run as a waterfall per lane, hidden calls in red, and a button that starts one live bare vs aider run whose calls stream onto the page as they reach Sentry.
+
+## Real or synthetic
+
+All runs are real: unmodified aider, opencode and goose from their official installers, on {N['n_runs']} runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button uses a different hosted model so visitors are not stuck behind the free endpoint's rate limits.
+
+## Limits
+
+One model, Python only, mostly one run per lane per task. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Cost figures are Sentry's list-price estimates.
+
+Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
+""")

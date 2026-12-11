@@ -168,7 +168,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     const said = res.self_sent;
     const traced = res.in_tok || run.calls.reduce((s, c) => s + c.inp, 0);
     let h = "";
-    h += "<div><span>Agent told you</span><b>" + (said ? kfmt(said) : '<i title="This agent prints no token count" style="font-style:normal">nothing</i>') + "</b></div>";
+    h += "<div><span>Agent told you</span><b>" + (said ? kfmt(said) : '<i title="No token count was recorded from this agent\'s output for this run" style="font-style:normal">not recorded</i>') + "</b></div>";
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Tests passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";

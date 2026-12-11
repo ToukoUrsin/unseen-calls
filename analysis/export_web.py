@@ -26,7 +26,8 @@ def main(dirs):
             if not re.search(r"\.\d+$", t): t = f"{t}.{r.get('rep', 1)}"
             results[(t, r.get("harness"))] = r
     out = defaultdict(dict)
-    for key in set(calls) | set(results):
+    rep = lambda k: int(k[0].rsplit(".", 1)[1]) if k[0].rsplit(".", 1)[-1].isdigit() else 1
+    for key in sorted(set(calls) | set(results), key=lambda k: (-rep(k), k)):   # rep 1 written last: the page shows each task's first run
         task, lane = key
         cs = sorted(calls.get(key, []), key=lambda c: c["t_req"])
         r = results.get(key, {})

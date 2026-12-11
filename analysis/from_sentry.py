@@ -44,16 +44,25 @@ chats = q(f"span.op:gen_ai.chat environment:{ENV}",
 tools = q(f"span.op:gen_ai.execute_tool environment:{ENV}",
           ["trace", "precise.start_ts", "precise.finish_ts", "span.status", S("gen_ai.tool.name"), S("gen_ai.tool.input"), N("relay.tool_output_chars")])
 by_trace = {}
+seen = set()
 os.makedirs(OUT, exist_ok=True)
 with open(OUT + "/results.jsonl", "w") as f:
-    for r in runs:
+    for r in sorted(runs, key=lambda r: r["precise.start_ts"] or 0):
         h = r[S("gen_ai.agent.name")]; task = r[S("relay.task")]; rep = r[N("relay.rep")]
         rec = {k: r[N("relay." + k)] for k in RUN_NUM}
+        # the same lane/task/rep run twice (two sweep jobs overlapped after a restart): both are real runs of the same
+        # setup, so the later one becomes the next repetition instead of overwriting the first
+        tb = str(task).rsplit(".", 1)[0]
+        while (h, tb, int(rec["rep"] or 1)) in seen: rec["rep"] = int(rec["rep"] or 1) + 1
+        seen.add((h, tb, int(rec["rep"] or 1)))
+        # Sentry returns 0 for a number tag the span never had; a real aider run never says "0 sent", so 0 means "not recorded"
+        # (runs from before the relay parsed the harness's own token line)
+        if not rec.get("said_sent"): rec["said_sent"] = rec["said_received"] = None
         for k in ("calls", "in_tok", "out_tok", "tests_passed", "tests_failed", "exit_code", "harness_wall_s", "rep", "hidden_calls", "hidden_in_tok", "tool_calls", "tool_errors", "bad_tool_calls", "upstream_429"):
             if rec.get(k) is not None: rec[k] = int(rec[k])
             elif k.startswith("hidden") or k in ("upstream_429",): rec[k] = 0
         rec.update(passed=bool(r[B("relay.passed")]), test_file_modified=bool(r[B("relay.test_file_modified")]), task=task,
-                   self_report=(f"Tokens: {rec['said_sent']:.0f} sent, {rec['said_received'] or 0:.0f} received" if rec.get("said_sent") is not None else ""), trace_id=r["trace"], conv=r[S("gen_ai.conversation.id")], harness=h)
+                   self_report=(f"Tokens: {rec['said_sent']:.0f} sent, {rec['said_received'] or 0:.0f} received" if rec.get("said_sent") else ""), trace_id=r["trace"], conv=r[S("gen_ai.conversation.id")], harness=h)
         by_trace[r["trace"]] = (h, f"{task}.{rec['rep']}")
         f.write(json.dumps(rec) + "\n")
 with open(OUT + "/relay.jsonl", "w") as f:
