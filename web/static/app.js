@@ -6,6 +6,7 @@ const LANE = {
   "opencode": ["opencode", "as installed"],
   "goose": ["goose", "as installed"],
 };
+const KINDS = {summary: "history summaries", title: "session titles", session_name: "session names", commit_message: "commit messages"};
 const KIND = {summary: "history summary", title: "title for the session", session_name: "session name", commit_message: "commit message", agent_step: "agent step"};
 const fmt = n => n == null ? "—" : Math.round(n).toLocaleString("en-US");
 const kfmt = n => n == null ? "—" : n >= 10000 ? (n / 1000).toFixed(0) + "k" : n >= 1000 ? (n / 1000).toFixed(1) + "k" : String(Math.round(n));
@@ -29,7 +30,8 @@ async function boot() {
   for (const t of LIVE_TASKS) if (!D.tasks.includes(t)) D.tasks.push(t);
   for (const t of D.tasks) { const o = document.createElement("option"); o.value = t; o.textContent = t.replace(/-/g, " "); s.appendChild(o); }
   const want = new URLSearchParams(location.search).get("task");
-  cur = D.tasks.includes(want) ? want : D.tasks[0];
+  const full = D.tasks.filter(t => D.lanes.every(l => (D.runs[t] || {})[l]));
+  cur = D.tasks.includes(want) ? want : (full[0] || D.tasks[0]);
   s.value = cur;
   s.addEventListener("change", () => { cur = s.value; sel = null; if (LV && LV.done) LV = null; history.replaceState(null, "", "?task=" + cur); draw(true); liveButton(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(false), 120); });
@@ -121,7 +123,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     const svg = el("svg", {viewBox: "0 0 " + W + " " + H, height: H, role: "img", "aria-label": name + ": " + run.calls.length + " model calls, " + run.tools.length + " tool runs"}, track);
     const g = el("g", {class: animate ? "reveal" : ""}, svg);
     el("line", {x1: 0, x2: W, y1: base, y2: base, stroke: "#d3d3cd", "stroke-width": 1}, g);
-    let lastNoteEnd = -1e9;
+    const hid = [];
     run.calls.forEach((c, i) => {
       const h = 3 + 26 * Math.sqrt(c.inp / imax);
       const x0 = x(c.a), xw = x(c.a + c.wait), x1 = Math.max(x(c.b), xw + 2);
@@ -134,22 +136,24 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
       b.addEventListener("click", pick);
       b.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
       if (sel && sel.src === opts.src && sel.l === l && sel.i === i) b.classList.add("sel");
-      if (c.hidden) {
-        noteN++;
-        const label = noteN + "  " + KIND[c.kind] + ", " + fmt(c.inp) + " tokens, not shown";
-        notes.push({n: noteN, lane: name, kind: KIND[c.kind], inp: c.inp, out: c.out});
-        if (!narrow) {
-          let tx = Math.max(xw, lastNoteEnd + 12); const tw = label.length * 6.3;
-          if (tx + tw > W) tx = Math.max(0, W - tw);
-          el("line", {class: "note-l", x1: xw + 0.5, x2: xw + 0.5, y1: base - h / 2, y2: 18}, g);
-          el("line", {class: "note-l", x1: xw + 0.5, x2: tx + 0.5, y1: 18, y2: 18}, g);
-          const t = el("text", {class: "note-t", x: tx, y: 13}, g); t.textContent = label;
-          lastNoteEnd = tx + tw;
-        } else {
-          const t = el("text", {x: xw + 1, y: base - h / 2 - 4, "font-size": 11, fill: "#b8261b"}, g); t.textContent = noteN;
-        }
-      }
+      if (c.hidden) hid.push({x: xw + 0.5, top: base - h / 2, kind: c.kind, inp: c.inp});
     });
+    if (hid.length) {
+      noteN++;
+      const kinds = {};
+      for (const z of hid) { const q = kinds[z.kind] || (kinds[z.kind] = {n: 0, inp: 0}); q.n++; q.inp += z.inp; }
+      const text = Object.entries(kinds).map(([kk, q]) => q.n + " " + (q.n === 1 ? KIND[kk] : KINDS[kk] || KIND[kk]) + ", " + (q.inp ? fmt(q.inp) + " tokens" : "no reply") ).join("; ") + ", never shown";
+      notes.push({n: noteN, lane: name, text});
+      const xs = hid.map(z => z.x), lo = Math.min(...xs), hi = Math.max(...xs);
+      if (!narrow) {
+        const tw = text.length * 6.4, tx = Math.max(0, Math.min(lo, W - tw));
+        for (const z of hid) el("line", {class: "note-l", x1: z.x, x2: z.x, y1: z.top, y2: 18}, g);
+        el("line", {class: "note-l", x1: Math.min(lo, tx), x2: Math.max(hi, Math.min(lo, tx) + 8), y1: 18, y2: 18}, g);
+        const t = el("text", {class: "note-t", x: tx, y: 13}, g); t.textContent = text;
+      } else {
+        const t = el("text", {x: lo, y: Math.min(...hid.map(z => z.top)) - 4, "font-size": 11, fill: "#b8261b"}, g); t.textContent = noteN;
+      }
+    }
     for (const t of run.tools) {
       const tx = x(t.a), tw = Math.max(1, x(t.b) - tx);
       if (t.err) { el("circle", {cx: tx, cy: base + 22, r: 3.2, fill: "none", stroke: "#1c1b18", "stroke-width": 1.2}, g); }
@@ -164,7 +168,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     const said = res.self_sent;
     const traced = res.in_tok || run.calls.reduce((s, c) => s + c.inp, 0);
     let h = "";
-    h += "<div><span>Tool said it sent</span><b>" + (said ? kfmt(said) : '<i title="This tool prints no token count" style="font-style:normal">no count</i>') + "</b></div>";
+    h += "<div><span>Agent told you</span><b>" + (said ? kfmt(said) : '<i title="This agent prints no token count" style="font-style:normal">nothing</i>') + "</b></div>";
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Tests passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
@@ -185,7 +189,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     el("line", {x1: xx, x2: xx, y1: 0, y2: 5, stroke: "#1c1b18"}, asvg);
     const t = el("text", {x: xx, y: 17, "font-size": 11, fill: "#55534c", "text-anchor": s === 0 ? "start" : "middle"}, asvg); t.textContent = s + (s === 0 ? " s" : "");
   }
-  notesEl.innerHTML = notes.map(n => "<li><b>" + esc(n.lane) + "</b>: " + esc(n.kind) + ", " + fmt(n.inp) + " tokens sent, never shown</li>").join("");
+  notesEl.innerHTML = notes.map(n => "<li><b>" + esc(n.lane) + "</b>: " + esc(n.text) + "</li>").join("");
 }
 function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))); for (const m of [1, 2, 5, 10]) if (m * p >= r) return m * p; return 10 * p; }
 

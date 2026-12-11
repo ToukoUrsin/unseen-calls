@@ -21,9 +21,9 @@ def q(query, fields):
         with urllib.request.urlopen(req, timeout=60) as r:
             j = json.load(r); link = r.headers.get("Link", "")
         rows += j.get("data", [])
-        m = re.search(r'<[^>]*cursor=([^&>]+)[^>]*>; rel="next"; results="true"', link)
+        m = re.search(r'rel="next"; results="true"; cursor="([^"]+)"', link)
         if not m: return rows
-        cursor = urllib.parse.unquote(m.group(1))
+        cursor = m.group(1)
 
 N = lambda k: f"tags[{k},number]"
 B = lambda k: f"tags[{k},boolean]"

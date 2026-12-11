@@ -1,6 +1,10 @@
 import os, time
 from playwright.sync_api import sync_playwright
 URL = os.environ.get("URL", "https://hk-sentry-2026-12-02.fly.dev/")
+if URL == "local":
+    import subprocess, sys
+    subprocess.Popen([sys.executable, "-m", "http.server", "8765"], cwd="static", stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(1); URL = "http://127.0.0.1:8765/" + os.environ.get("Q", "")
 LIVE = os.environ.get("LIVE", "")
 os.makedirs("shots", exist_ok=True)
 with sync_playwright() as p:

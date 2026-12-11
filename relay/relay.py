@@ -103,6 +103,22 @@ def get_run(h, t):
     if k not in RUNS: RUNS[k] = Run(h, t)
     return RUNS[k]
 
+def otel_messages(msgs):
+    """OpenAI chat messages -> OTel GenAI parts format (what Sentry's Conversations view renders)."""
+    out = []
+    for m in msgs:
+        role, parts, c = m.get("role"), [], m.get("content")
+        if isinstance(c, list): c = " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+        if role == "tool":
+            parts.append({"type": "tool_call_response", "id": m.get("tool_call_id"), "response": (c or "")[:4000]})
+        else:
+            if c: parts.append({"type": "text", "content": c[:6000]})
+            for tc in m.get("tool_calls") or []:
+                f = tc.get("function") or {}
+                parts.append({"type": "tool_call", "id": tc.get("id"), "name": f.get("name"), "arguments": (f.get("arguments") or "")[:2000]})
+        out.append({"role": role, "parts": parts})
+    return out
+
 TOOL_ERR = ("error", "traceback", "exception", "not found", "failed", "no such file", "invalid")
 
 def on_request(run, body, t_req):
@@ -161,10 +177,10 @@ async def chat(request):
     stream = bool(body.get("stream"))
     if stream:
         so = body.get("stream_options") or {}; so["include_usage"] = True; body["stream_options"] = so
-    sp = run.agent.start_child(op="gen_ai.chat", name=f"chat {model}")
+    sp = run.agent.start_child(op="gen_ai.chat", name=f"chat {model}" if kind == "agent_step" else f"chat {model} · {kind.replace('_', ' ')}, not shown to user")
     for k, v in {"gen_ai.operation.name": "chat", "gen_ai.system": "openai", "gen_ai.request.model": model,
                  "gen_ai.conversation.id": run.conv, "gen_ai.agent.name": h,
-                 "gen_ai.request.messages": J(msgs[-6:], 12000), "gen_ai.request.available_tools": J([x.get("function", {}).get("name") for x in tools], 4000),
+                 "gen_ai.request.messages": J(msgs[-6:], 12000), "gen_ai.input.messages": J(otel_messages(msgs[-8:]), 30000), "gen_ai.request.available_tools": J([x.get("function", {}).get("name") for x in tools], 4000),
                  "gen_ai.request.max_tokens": body.get("max_tokens") or body.get("max_completion_tokens"),
                  "gen_ai.request.temperature": body.get("temperature"),
                  "relay.step": run.n, "relay.messages_count": len(msgs), "relay.tools_count": len(tools),
@@ -190,6 +206,9 @@ async def chat(request):
         sp.set_data("gen_ai.usage.input_tokens.cached", ct); sp.set_data("gen_ai.usage.output_tokens.reasoning", rt)
         sp.set_data("gen_ai.usage.total_tokens", it + ot); sp.set_data("gen_ai.response.model", model)
         if content: sp.set_data("gen_ai.response.text", J(content, 12000))
+        parts = ([{"type": "text", "content": (content or "")[:8000]}] if content else []) + \
+                [{"type": "tool_call", "id": x.get("id"), "name": (x.get("function") or {}).get("name"), "arguments": ((x.get("function") or {}).get("arguments") or "")[:2000]} for x in (tcs or [])]
+        sp.set_data("gen_ai.output.messages", J([{"role": "assistant", "parts": parts, "finish_reason": finish_reason or ("tool_call" if tcs else "stop")}], 20000))
         if finish_reason: sp.set_data("gen_ai.response.finish_reasons", finish_reason)
         bad_list = []
         if tcs:

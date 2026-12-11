@@ -2,7 +2,7 @@
 Usage: python3 analysis/export_web.py OUT_DIR [OUT_DIR ...] > web/static/data/runs.json
 Times are seconds from the run's first model call.
 """
-import json, sys
+import json, re, sys
 from collections import defaultdict
 
 LANES = ["bare", "aider", "aider-fix", "opencode", "goose"]
@@ -22,7 +22,9 @@ def main(dirs):
             if not line.startswith("{"): continue
             try: r = json.loads(line)
             except Exception: continue
-            results[(r.get("task"), r.get("harness"))] = r
+            t = r.get("task") or "?"
+            if not re.search(r"\.\d+$", t): t = f"{t}.{r.get('rep', 1)}"
+            results[(t, r.get("harness"))] = r
     out = defaultdict(dict)
     for key in set(calls) | set(results):
         task, lane = key
@@ -45,7 +47,6 @@ def main(dirs):
         sent = None
         sr = r.get("self_report")
         if sr:
-            import re
             def k(x): return float(x[:-1]) * 1000 if x.endswith("k") else float(x)
             sent = sum(k(m.group(1)) for m in re.finditer(r"Tokens: ([0-9.]+k?) sent", sr)) or None
         row["result"] = dict(passed=r.get("passed"), tests_passed=r.get("tests_passed"), tests_failed=r.get("tests_failed"),
