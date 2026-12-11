@@ -33,7 +33,8 @@ async function boot() {
   const full = D.tasks.filter(t => D.lanes.every(l => (D.runs[t] || {})[l]));
   cur = D.tasks.includes(want) ? want : (full.includes("beer-song") ? "beer-song" : full[0] || D.tasks[0]);   // land on one that can also run live
   s.value = cur;
-  s.addEventListener("change", () => { cur = s.value; sel = null; if (LV && LV.done) LV = null; history.replaceState(null, "", "?task=" + cur); draw(true); liveButton(); });
+  s.addEventListener("change", () => { cur = s.value; sel = null; if (LV && LV.done) LV = null; history.pushState(null, "", "?task=" + cur); draw(true); liveButton(); });
+  window.addEventListener("popstate", () => { const t = new URLSearchParams(location.search).get("task"); if (!t || t === cur || ![...s.options].some(o => o.value === t)) return; cur = t; s.value = t; sel = null; if (LV && LV.done) LV = null; draw(true); liveButton(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(false), 120); });
   $("go").addEventListener("click", goLive);
   $("go-msg").addEventListener("click", e => { const a = e.target.closest("a.pick"); if (!a) return; e.preventDefault(); s.value = a.dataset.t; s.dispatchEvent(new Event("change")); $("go").focus(); });
@@ -53,7 +54,7 @@ function liveButton() {
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, traced into Sentry as it happens.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now. Each call shows up here as it happens; the trace reaches Sentry a few minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -241,7 +242,7 @@ async function spans(tid, lane, tries = 0) {
   if (!tries) { box.innerHTML = H + "<p class=\"cap\">Loading from Sentry…</p>"; box.scrollIntoView({block: "nearest", behavior: "smooth"}); }
   let j; try { j = await (await fetch("api/trace/" + tid)).json(); } catch (e) { j = {error: "Could not reach Sentry."}; }
   if (j.error || !j.spans || !j.spans.length) {
-    const again = !j.error && tries < 12;   // fresh live runs reach Sentry a minute or two after they end: keep checking
+    const again = !j.error && tries < 30;   // fresh live runs can take up to ~5 min to be searchable in Sentry: keep checking
     box.innerHTML = H + "<p class=\"cap\">" + esc(j.error || j.note || "No spans yet.") + (again ? " Checking again every 15 s…" : "") + "</p>";
     if (again) setTimeout(() => spans(tid, lane, tries + 1), 15000);
     return;

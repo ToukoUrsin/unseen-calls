@@ -6,7 +6,7 @@ Traces unmodified coding agents (aider, opencode, goose) into Sentry Agent Traci
 
 ## The number
 
-Stock aider on Claude Haiku 4.5, a model whose context window and price aider knows, git on: 12 chats of eight tasks each, one task after another in the same chat (66 of 96 tasks passed). aider's running cost lines added up to $4.94; the API's token counts at list price ($1/M in, $5/M out) come to $7.49. Every chat came out low, by 28% to 43%. 312 of 476 calls were hidden (162 commit messages, 150 summaries), 17% of input tokens (13% to 22% per chat): $1.42 of the gap. The other $1.13 is aider's own count of its visible calls coming out low. All 12 chats ended with the error from aider issue #3700. The gateway in front of the model adds a fixed 91-token preamble to every call (measured); it is subtracted.
+Stock aider on Claude Haiku 4.5, a model whose context window and price aider knows, git on: 12 chats of eight tasks each, one task after another in the same chat (66 of 96 tasks passed). aider's running cost lines added up to $4.94; the API's token counts at list price ($1/M in, $5/M out) come to $7.49. Every chat came out low, by 28% to 43%. 312 of 476 calls were hidden (162 commit messages, 150 summaries), 17% of input tokens (13% to 22% per chat): $1.42 of the gap. The other $1.13 is aider counting its visible calls low: its token lines add up to 4.05M, the API counted 5.02M for the same calls. When aider (0.86.2) streams a reply it doesn't read the usage the stream reports; it estimates with litellm's token_counter, which counts this Claude model with OpenAI's cl100k tokenizer. All 12 chats ended with the error from aider issue #3700. The gateway in front of the model adds a fixed 91-token preamble to every call (measured); it is subtracted.
 
     ./bench/study.sh    # relay + the aider chats; then
     python3 analysis/sessions.py runs/sessions-haiku > web/static/data/sessions_haiku.json
@@ -38,7 +38,7 @@ Median time per run: bare 4.9 min · aider 8.1 min · aider, two settings 5.1 mi
 
 `relay/relay.py` is an OpenAI-compatible proxy (Starlette + sentry-sdk). Point an agent's base URL at it. For every run it opens a Sentry transaction with a `gen_ai.invoke_agent` span; every model request becomes a `gen_ai.chat` span with model, token usage and the full input and output messages; every tool the model asks for becomes a `gen_ai.execute_tool` span that closes when the result comes back (failed if the tool did not exist, the command crashed, or the arguments are not valid JSON; see `relay/toolerr.py`). Requests that match a harness's summary or title prompt get `relay.call_kind` and a span name ending in "not shown to user". 429s from the upstream are retried inside the relay and counted on the span.
 
-`web/` is the live page: every recorded run as a waterfall per lane, hidden calls in red, and a button that starts one live bare vs aider run whose calls stream onto the page as they reach Sentry.
+`web/` is the live page: every recorded run as a waterfall per lane, hidden calls in red, and a button that starts one live bare vs aider run whose calls show up on the page as the proxy forwards them; the trace is searchable in Sentry a few minutes after the run.
 
 ## Real or synthetic
 
@@ -46,7 +46,7 @@ All runs are real: unmodified aider, opencode and goose from their official inst
 
 ## Limits
 
-Two models, Python only, mostly one run per lane per task, three Haiku chats. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
+Two models, Python only, mostly one run per lane per task, 12 scripted Haiku chats, not real users' chats. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 
