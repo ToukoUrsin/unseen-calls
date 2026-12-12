@@ -42,7 +42,7 @@ No gateway: the same twelve task lists on gpt-4.1-mini, aider straight to api.op
 
 `fix/aider_counted.py` wraps aider without changing its files or what it sends: run `python fix/aider_counted.py` with aider's usual arguments, using the Python aider is installed in. It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total (aider's settings give Haiku 4.5's weak model a name that isn't in litellm's price table, so they are priced as the main model), and keeps the #3700 summary at quit from failing.
 
-The same twelve chats through it: the total it prints at quit said **$6.90**, the API counted **$6.90**, biggest difference in any one chat $0.00. 0 of 12 chats printed the #3700 lines.
+The same twelve chats through it: the total it prints at quit said **$6.90**, the API counted **$6.90**, biggest difference in any one chat $0.0001. 0 of 12 chats printed the #3700 lines.
 
     LANE=aider-haiku-fix AIDER="python fix/aider_counted.py" ./bench/study.sh
     python3 analysis/sessions.py runs/sessions-haiku-fixed > web/static/data/sessions_haiku_fixed.json
