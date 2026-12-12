@@ -6,7 +6,7 @@ A proxy that traces every model call a coding agent makes into Sentry Agent Trac
 
 ## The number
 
-Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark (66 of 96 passed). aider's own running cost said **$4.94**. The API's token counts at list price ($1/M in, $5/M out) come to **$7.49**.
+Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark (66 of 96 passed). aider's own running cost said **$4.94**. The API's token counts at list price ($1/M in, $5/M out) come to **$7.49**. Every chat came out low, by 28% to 43%; resampling the chats puts the overall shortfall at 32% to 37% (95% interval).
 
 - $1.42 is calls aider never counts: 312 of the 476 calls were commit messages (162) and chat summaries (150) in the background.
 - $1.13 is aider counting its own answers low: with streaming on it asks for no usage, so it estimates tokens with OpenAI's tokenizer.

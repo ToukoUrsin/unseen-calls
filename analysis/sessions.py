@@ -53,6 +53,13 @@ A['sessions_with_issue_3700_error']=sum(1 for s in SS if out[s]['summarizer_fail
 hs=sorted(out[s]['hidden_share_in'] for s in SS); A['hidden_share_min']=hs[0]; A['hidden_share_max']=hs[-1]; A['hidden_share_median']=hs[len(hs)//2] if len(hs)%2 else round((hs[len(hs)//2-1]+hs[len(hs)//2])/2,4)
 gap=[(out[s]['cost_usd']-(out[s]['aider_said_session_cost'] or 0))/out[s]['cost_usd'] for s in SS]; A['said_under_share_min']=round(min(gap),4); A['said_under_share_max']=round(max(gap),4)
 A['sessions_list']=SS
+gs_=sorted(gap); A['said_under_share_median']=round(gs_[len(gs_)//2] if len(gs_)%2 else (gs_[len(gs_)//2-1]+gs_[len(gs_)//2])/2,4)
+# 95% bootstrap interval over the chats (chats resampled with replacement, fixed seed) for the share of the API's count aider's totals missed
+import random as _r
+_g=_r.Random(0); _bs=[]
+for _ in range(10000):
+    _k=[_g.choice(SS) for _ in SS]; _api=sum(out[s]['cost_usd'] for s in _k); _bs.append(1-sum(out[s]['aider_said_session_cost'] or 0 for s in _k)/_api)
+_bs.sort(); A['said_under_share_total']=round(1-A['aider_said_session_cost']/A['cost_usd'],4); A['said_under_share_ci95']=[round(_bs[249],4),round(_bs[9749],4)]
 # the issue #3700 lines: at quit the last background summary is answered, litellm then fails to queue its logging, and aider
 # asks its next model the same thing. Two answered summaries with the same input end every chat that printed the error.
 ep=[]

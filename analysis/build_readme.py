@@ -23,7 +23,7 @@ A proxy that traces every model call a coding agent makes into Sentry Agent Trac
 
 ## The number
 
-Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark ({SH['tasks_passed']} of {SH['tasks']} passed). aider's own running cost said **${SH['aider_said_session_cost']:.2f}**. The API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to **${SH['cost_usd']:.2f}**.
+Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark ({SH['tasks_passed']} of {SH['tasks']} passed). aider's own running cost said **${SH['aider_said_session_cost']:.2f}**. The API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to **${SH['cost_usd']:.2f}**. Every chat came out low, by {100*SH['said_under_share_min']:.0f}% to {100*SH['said_under_share_max']:.0f}%; resampling the chats puts the overall shortfall at {100*SH['said_under_share_ci95'][0]:.0f}% to {100*SH['said_under_share_ci95'][1]:.0f}% (95% interval).
 
 - ${SH['hidden_cost_usd']:.2f} is calls aider never counts: {SH['hidden_calls']} of the {SH['calls']} calls were commit messages ({SK['commit_message']['n']}) and chat summaries ({SK['summary']['n']}) in the background.
 - ${SH['undercount_visible_usd']:.2f} is aider counting its own answers low: with streaming on it asks for no usage, so it estimates tokens with OpenAI's tokenizer.
