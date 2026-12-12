@@ -146,7 +146,7 @@ SNAP_DIR = Path(__file__).parent / "static" / "data" / "traces"
 TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duration", "span.status", "environment",
                 "tags[gen_ai.agent.name]", "tags[gen_ai.request.model]", "tags[gen_ai.usage.input_tokens,number]",
                 "tags[gen_ai.usage.output_tokens,number]", "tags[relay.call_kind]", "tags[gen_ai.tool.name]", "tags[relay.tool_error_kind]",
-                "tags[relay.upstream_429,number]"]
+                "tags[relay.upstream_429,number]", "tags[aider.call_kind]", "tags[gen_ai.cost.total_tokens,number]"]
 
 async def get_trace(tid):
     if not re.fullmatch(r"[0-9a-f]{32}", tid): return 400, {"error": "not a trace id"}
@@ -155,16 +155,21 @@ async def get_trace(tid):
         return (200, json.loads(snap.read_text())) if snap.exists() else (503, {"error": "trace view not configured"})
     hit = TRACE_CACHE.get(tid)
     if hit and time.time() - hit[0] < 120: return 200, hit[1]
-    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid}"), ("per_page", "100"),
+    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid} !span.op:http.client"), ("per_page", "100"),
          ("sort", "precise.start_ts")] + [("field", f) for f in TRACE_FIELDS]
-    async with httpx.AsyncClient() as c:
-        r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p,
-                        headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
-    if r.status_code != 200:
-        if snap.exists(): return 200, json.loads(snap.read_text())
-        return 502, {"error": "Sentry answered %d" % r.status_code}
     clean = lambda k: k.replace("tags[", "").replace(",number]", "").replace("]", "")
-    spans = [{clean(k): v for k, v in row.items() if v not in (None, "") and k in TRACE_FIELDS} for row in r.json().get("data", [])]
+    spans, cursor = [], None
+    async with httpx.AsyncClient() as c:
+        for _ in range(6):   # a long aider chat has a few hundred spans: follow Sentry's cursor
+            r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p + ([("cursor", cursor)] if cursor else []),
+                            headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+            if r.status_code != 200:
+                if snap.exists(): return 200, json.loads(snap.read_text())
+                return 502, {"error": "Sentry answered %d" % r.status_code}
+            spans += [{clean(k): v for k, v in row.items() if v not in (None, "") and k in TRACE_FIELDS} for row in r.json().get("data", [])]
+            m = re.search(r'<[^>]*cursor=([^&>]+)[^>]*>; rel="next"; results="true"', r.headers.get("link", ""))
+            if not m: break
+            cursor = m.group(1)
     out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans,
            "note": "No spans for this id. A run that just ended takes a minute or two to reach Sentry." if not spans else None}
     if spans: TRACE_CACHE[tid] = (time.time(), out); return 200, out
@@ -181,16 +186,19 @@ def _h(s): return html.escape(str(s), quote=True)
 async def trace_page(request):
     """The same spans as /api/trace, as a plain HTML table: readable without JavaScript or a Sentry login."""
     tid = request.path_params["tid"]; code, j = await get_trace(tid)
-    rows, hid, tin, hin, hz = [], 0, 0, 0, 0
+    rows, hid, tin, hin, hz, cost, hcost = [], 0, 0, 0, 0, 0.0, 0.0
     for s in j.get("spans") or []:
         if s.get("span.op") == "function": continue
-        kind = s.get("relay.call_kind") or ""; it = s.get("gen_ai.usage.input_tokens"); hidden = bool(kind) and kind != "agent_step"
+        kind = s.get("relay.call_kind") or (s.get("aider.call_kind") if s.get("span.op") == "gen_ai.chat" else "") or ""
+        it = s.get("gen_ai.usage.input_tokens"); hidden = bool(kind) and kind not in ("agent_step", "answer")
         if isinstance(it, (int, float)) and s.get("span.op") == "gen_ai.chat": tin += int(it); hin += int(it) if hidden else 0
+        cs = s.get("gen_ai.cost.total_tokens")
+        if isinstance(cs, (int, float)) and s.get("span.op") == "gen_ai.chat": cost += cs; hcost += cs if hidden else 0
         hid += hidden and bool(it); hz += hidden and not it
         rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (' class="h"' if hidden else "", _h(s.get("span.op", "")),
             _h(s.get("span.description", "")), _h(kind.replace("_", " ") + (" (hidden)" if hidden else "")), "" if it is None else f"{int(it):,}",
             "" if s.get("gen_ai.usage.output_tokens") is None else f"{int(s['gen_ai.usage.output_tokens']):,}", _h(s.get("span.status", ""))))
-    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (in red, marked hidden) carried {hin:,} of {tin:,} input tokens" + (f", and {hz} more hidden {'call' if hz == 1 else 'calls'} got no answer (0 tokens)" if hz else "") + ".</p>" if rows else
+    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (in red, marked hidden) carried {hin:,} of {tin:,} input tokens" + (f", and {hz} more hidden {'call' if hz == 1 else 'calls'} got no answer (0 tokens)" if hz else "") + "." + (f" Sentry priced the model calls at ${cost:.4f}, ${hcost:.4f} of it in hidden calls." if cost else "") + "</p>" if rows else
             f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
     body = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)} · Unseen calls</title>"
             "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}@media(max-width:600px){th:first-child,td:first-child{display:none}.tl{word-break:normal;overflow-wrap:anywhere}}</style>"

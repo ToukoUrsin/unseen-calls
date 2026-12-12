@@ -6,6 +6,7 @@ D = Path(__file__).resolve().parent.parent / "web" / "static" / "data"
 N = json.loads((D / "numbers.json").read_text()); RJ = json.loads((D / "runs.json").read_text())
 SH = json.loads((D / "sessions_haiku.json").read_text()); SF = json.loads((D / "sessions_haiku_fixed.json").read_text())
 SO = json.loads((D / "sessions_openai.json").read_text()); SDH = json.loads((D / "sessions_haiku_direct.json").read_text())
+SSN = json.loads((D / "sessions_sentry.json").read_text()); SSF = json.loads((D / "sessions_sentry_fix.json").read_text()) if (D / "sessions_sentry_fix.json").exists() else None
 L, P, runs = N["lanes"], N["paired"], N["runs"]
 f = lambda x: f"{x:,.0f}"
 d2 = lambda x: "$" + f"{x:.2f}"
@@ -25,6 +26,15 @@ rows = [["bare model", f(b["in_tok"]), f(b["hidden_in_tok"]), b["calls"], yn(b),
         ["aider as installed", f(a1["in_tok"]), f(a1["hidden_in_tok"]), a1["calls"], yn(a1), T(a1["trace_id"])]]
 if a2: rows.append(["aider as installed, second run", f(a2["in_tok"]), f(a2["hidden_in_tok"]), a2["calls"], yn(a2), T(a2["trace_id"])])
 rows.append(["aider, two settings changed", f(fx["in_tok"]), f(fx["hidden_in_tok"]), fx["calls"], yn(fx), T(fx["trace_id"])])
+def sentry_sec(title, S, fix=False):
+    A = S["all"]
+    head = ["Chat", "Model calls", "Commit message calls", "Summary calls", "aider printed" if not fix else "wrapper printed", "Sentry counted", "#3700 lines at quit", "Sentry spans"]
+    rows = [[k[1:], c["calls"], (c["by_kind"].get("commit message") or {}).get("calls", 0), (c["by_kind"].get("summary") or {}).get("calls", 0),
+             d2(c["wrapper_said"] if fix else c["aider_said_session_cost"]), d2(c["sentry_cost_usd"]), "yes" if c["issue_3700_lines"] else "no", T(c.get("trace_id"))] for k, c in S["chats"].items()]
+    kinds = "; ".join(f"{h(k)}: {v['calls']:.0f} calls, {d2(v['cost_usd'])}" for k, v in sorted(A["by_kind"].items(), key=lambda x: -x[1]["cost_usd"]))
+    sec(title, f"<p>Read back from Sentry's API by analysis/sessions_sentry.py: the <code>gen_ai.chat</code> spans Sentry's LiteLLM integration recorded, grouped by <code>aider.call_kind</code>, with Sentry's own cost (<code>gen_ai.cost.total_tokens</code>, Haiku's list price). <b>{'wrapper' if fix else 'aider'} printed</b> is the last session cost line in that chat's terminal output (bench logs). Totals: printed <b>{d2(A['wrapper_said'] if fix else A['aider_said_session_cost'])}</b>, Sentry <b>{d2(A['sentry_cost_usd'])}</b>; hidden calls {A['hidden_calls']:.0f} of {A['calls']:.0f}, {d2(A['hidden_cost_usd'])}. By part of aider: {kinds}. Gateway preamble, 91 tokens per call: {d2(A['preamble_usd'])}. Sentry errors on these traces: {len(A['sentry_errors'])} traces with <code>RuntimeError: cannot schedule new futures after shutdown</code>.</p>" + table(head, rows))
+sentry_sec(f"{SSN['all']['chats']} aider chats traced in process by sentry_aider.py", SSN)
+if SSF: sentry_sec(f"The same task lists through fix/aider_counted.py", SSF, fix=True)
 sec("One exercise: go-counting", "<p>Input tokens are the sum of <code>gen_ai.usage.input_tokens</code> over the run's model call spans. Hidden means a call aider makes on its own and never shows (here, chat summaries).</p>" +
     table(["Run", "Input tokens", "In hidden calls", "Model calls", "Tests passed", "Sentry"], rows))
 # 2. medians and the hidden share

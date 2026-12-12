@@ -4,6 +4,10 @@ import json, sys, os
 N = json.load(open(sys.argv[1])); L = N["lanes"]; P = N["paired"]
 DD = os.path.dirname(os.path.abspath(sys.argv[1]))
 SH = json.load(open(os.path.join(DD, "sessions_haiku.json")))["all"]; SK = SH["by_kind"]
+SS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry.json")))["all"]
+_fxp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry_fix.json")
+FXA = json.load(open(_fxp))["all"] if os.path.exists(_fxp) else None
+FXT = (f" Through `fix/aider_counted.py` the same task lists print ${FXA['wrapper_said']:.2f}, and Sentry counts ${FXA['sentry_cost_usd']:.2f}." if FXA and FXA.get("wrapper_said") else "")
 SX = json.load(open(os.path.join(DD, "sessions_haiku_fixed.json")))["all"]
 SD = json.load(open(os.path.join(DD, "sessions_haiku_direct.json")))["all"]
 SO = json.load(open(os.path.join(DD, "sessions_openai.json")))["all"]
@@ -20,7 +24,7 @@ GC = {r["harness"]: r for r in N["runs"] if r["task"].endswith("go-counting") an
 PRICE = "$0.025 per million input tokens, $0.10 per million output"
 print(f"""# Unseen calls
 
-A proxy that traces every model call a coding agent makes into Sentry Agent Tracing, including the calls the agent never shows you.
+aider, the open-source coding agent, traced with Sentry Agent Tracing: every model call it makes, including the ones it never shows you, with what each one costs.
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
@@ -28,10 +32,21 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 
 ## What it found
 
-- **aider undercounts its own cost.** Claude Haiku 4.5, a model aider knows, twelve ordinary chats: aider said ${SH['aider_said_session_cost']:.2f}, the API's usage came to ${SH['cost_usd']:.2f}, every chat low. The gap is commit-message and summary calls aider never prices, plus streamed token counts it estimates. `fix/aider_counted.py` adds a total at quit that matches. Details below.
-- **On a model aider doesn't know, the same calls cost tokens.** Open-weight model, three open-source agents: aider, opencode, goose and the bare model on the same Exercism exercises, {N['n_runs']} runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with {f(GC['bare']['in_tok'])} input tokens; aider as installed sent {f(GC['aider']['in_tok'])}. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries. On the same {N['fix_totals']['n_tasks']} tasks two settings bring the median from {f(N['fix_totals']['median_input'][0])} to {f(N['fix_totals']['median_input'][1])}. Details under "Same proxy, three agents, an open-weight model".
+- **aider undercounts its own cost by about half.** {SS['chats']} ordinary aider chats on Claude Haiku 4.5: aider's running total said ${SS['aider_said_session_cost']:.2f}; Sentry, tracing every call, counted ${SS['sentry_cost_usd']:.2f}. ${SS['hidden_cost_usd']:.2f} of the gap is {SS['by_kind']['commit message']['calls']:.0f} commit-message calls and {SS['by_kind']['summary']['calls']:.0f} chat-summary calls aider never prices; the rest is aider estimating its own streamed tokens low.{FXT}
+- **aider issue #3700 as a Sentry issue.** In {SS['chats_with_3700']} of the {SS['chats']} chats aider printed the two "Summarization failed" lines at quit. Sentry filed the RuntimeError behind them on each chat's trace, where both summary calls show as sent and answered.
+- **On a model aider doesn't know, the same calls cost tokens.** An earlier benchmark through a small tracing proxy: aider, opencode, goose and the bare model, {N['n_runs']} runs on Nemotron 3.5 Lightning. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries.
 
-## The dollars: aider on Claude Haiku
+## How it is traced: sentry_aider.py
+
+`sentry_aider.py` runs aider 0.86.2 unchanged with Sentry's LiteLLM integration (`sentry_sdk.integrations.litellm`), which records a `gen_ai.chat` span for every model call with tokens, prompt, reply and Sentry's cost. It adds `gen_ai.invoke_agent` spans for the part of aider that made the call (`aider` for your messages, `aider: commit messages`, `aider: chat summaries`), labels each chat span with `aider.call_kind`, turns edits, git commits, lint and test runs into `gen_ai.execute_tool` spans, and sends exceptions from model calls to Sentry Issues on the same trace. No proxy in the model path.
+
+    pip install aider-chat==0.86.2 'sentry-sdk==2.78.0'
+    SENTRY_DSN=... python sentry_aider.py --model anthropic/claude-haiku-4-5-20251001 [aider args]
+    SENTRY_DSN=... python sentry_aider.py --count-every-call ...      # also loads fix/aider_counted.py
+
+Reproduce the study: `bench/study_sentry.sh` (twelve chats, three at a time; env in `bench/session_sentry.sh`), then `python3 analysis/sessions_sentry.py ENV LOGS_DIR web/static/data/sessions_sentry.json` reads every number back from Sentry's API. The chats ran through a gateway that adds a fixed 91-token preamble per call (${SS['preamble_usd']:.2f} over all {SS['calls']:.0f} calls); Sentry's costs are its estimate at Haiku's list price, not an invoice.
+
+## Earlier: the same twelve task lists through the tracing proxy
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark ({SH['tasks_passed']} of {SH['tasks']} passed). aider's own running cost said **${SH['aider_said_session_cost']:.2f}**. The API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to **${SH['cost_usd']:.2f}**. Every chat came out low, by {100*SH['said_under_share_min']:.0f}% to {100*SH['said_under_share_max']:.0f}%; resampling the chats puts the overall shortfall at {100*SH['said_under_share_ci95'][0]:.0f}% to {100*SH['said_under_share_ci95'][1]:.0f}% (95% interval).
 

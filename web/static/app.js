@@ -49,13 +49,13 @@ async function boot() {
       (g.aider.hidden_in_tok / g.aider.in_tok > 0.45 && g.aider.hidden_in_tok / g.aider.in_tok < 0.55 ? "half" : Math.round(100 * g.aider.hidden_in_tok / g.aider.in_tok) + "%") + " of it in summaries it never showed you. <a href=\"trace/" + g.aider.trace_id + "\">See its spans</a>.";
     p.hidden = false;
   }).catch(() => {});
-  fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
-    if (!h) return; const a = h.all, p = $("haiku");
-    p.innerHTML = "Over " + a.sessions + " ordinary aider chats on Claude Haiku 4.5, aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>. The API counted <b>$" + a.cost_usd.toFixed(2) + "</b>: the difference is calls aider made and never showed you.";
-    p.hidden = false; haiku(h); checks(h);
-    return fetch("data/sessions_haiku_fixed.json").then(x => x.ok ? x.json() : null).then(f => {
-      if (!f || f.all.aider_counted_minus_preamble == null) return; const x = f.all;
-      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> makes them match on a rerun of the same task lists: <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and <b>$" + x.cost_usd.toFixed(2) + "</b>.";
+  fetch("data/sessions_sentry.json").then(x => x.ok ? x.json() : null).then(s => {
+    if (!s) return; const a = s.all, p = $("haiku");
+    p.innerHTML = "Over " + a.chats + " ordinary aider chats on Claude Haiku 4.5, aider's running total said <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>. Sentry, tracing every model call, counted <b>$" + a.sentry_cost_usd.toFixed(2) + "</b>. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is commit messages and chat summaries aider never showed you.";
+    p.hidden = false; sentryTable(s);
+    return fetch("data/sessions_sentry_fix.json").then(x => x.ok ? x.json() : null).then(f => {
+      if (!f || f.all.wrapper_said == null) return; const x = f.all;
+      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> fixes aider's count: on a rerun of the same task lists it printed <b>$" + x.wrapper_said.toFixed(2) + "</b>, and Sentry counted <b>$" + x.sentry_cost_usd.toFixed(2) + "</b>.";
     });
   }).catch(() => {});
 }
@@ -300,6 +300,17 @@ function checks(h) {
     t += "</tbody></table></div><p class=\"sum-note\">Each link opens the spans Sentry stored for that chat, read from Sentry's API, no login needed. Calls not shown to you are commit messages and history summaries. The fix is one wrapper file in the repo (fix/aider_counted.py); it changes nothing aider sends.</p>";
     box.innerHTML = t; box.parentElement.hidden = false;
   });
+}
+
+function sentryTable(s) {
+  const box = $("haiku-t"); if (!box) return;
+  const hh = $("hk-h"); if (hh) hh.textContent = s.all.chats + " aider chats on Claude Haiku 4.5, traced by Sentry";
+  const kc = (c, k) => (c.by_kind[k] || {}).calls || 0, usd = v => "$" + v.toFixed(2);
+  let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>aider showed</th><th>Sentry counted</th><th>#3700 at quit</th><th>Spans</th></tr></thead><tbody>";
+  for (const [k, c] of Object.entries(s.chats)) t += "<tr><td>" + k.slice(1) + "</td><td>" + c.calls + "</td><td class=\"red\">" + kc(c, "commit message") + "</td><td class=\"red\">" + kc(c, "summary") + "</td><td>" + usd(c.aider_said_session_cost) + "</td><td>" + usd(c.sentry_cost_usd) + "</td><td>" + (c.issue_3700_lines ? "yes" : "no") + "</td><td>" + (c.trace_id ? "<a href=\"trace/" + c.trace_id + "\">spans</a>" : "") + "</td></tr>";
+  const a = s.all; t += "<tr><td><b>All " + a.chats + "</b></td><td>" + a.calls + "</td><td class=\"red\">" + a.by_kind["commit message"].calls + "</td><td class=\"red\">" + a.by_kind.summary.calls + "</td><td><b>" + usd(a.aider_said_session_cost) + "</b></td><td><b>" + usd(a.sentry_cost_usd) + "</b></td><td>" + a.chats_with_3700 + " of " + a.chats + "</td><td></td></tr>";
+  box.innerHTML = t + "</tbody></table></div><p class=\"sum-note\">Stock aider 0.86.2 run by sentry_aider.py: Sentry's LiteLLM integration records every model call and prices it at Haiku's list price; aider showed is the last session cost aider printed in that chat. Eight tasks from aider's benchmark per chat, git on.</p>";
+  box.closest("section").hidden = false;
 }
 
 function haiku(h) {
