@@ -179,15 +179,13 @@ async def trace_page(request):
         rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (' class="h"' if hidden else "", _h(s.get("span.op", "")),
             _h(s.get("span.description", "")), _h(kind.replace("_", " ")), "" if it is None else f"{int(it):,}",
             "" if s.get("gen_ai.usage.output_tokens") is None else f"{int(s['gen_ai.usage.output_tokens']):,}", _h(s.get("span.status", ""))))
-    head = (f"<p>{hid} hidden calls (red) carried {hin:,} of {tin:,} input tokens.</p>" if rows else
+    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (red) carried {hin:,} of {tin:,} input tokens.</p>" if rows else
             f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
-    body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)}</title>"
-            "<style>body{font:15px/1.45 system-ui,sans-serif;margin:24px;color:#111}table{border-collapse:collapse;width:100%;font-size:13px}"
-            "td,th{padding:5px 8px;border-bottom:1px solid #e5e5e5;text-align:left;vertical-align:top}td:nth-child(4),td:nth-child(5){text-align:right;font-variant-numeric:tabular-nums}"
-            "tr.h td{color:#c0262d}.w{overflow-x:auto}small{color:#666}</style>"
-            f"<h1 style='font-size:20px'>The spans Sentry stored for trace {_h(tid)}</h1>{head}"
-            "<div class=w><table><tr><th>op</th><th>name</th><th>call kind</th><th>tokens in</th><th>tokens out</th><th>status</th></tr>" + "".join(rows) +
-            f"</table></div><p><small>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a> · <a href='../'>Back to the page</a></small></p>")
+    body = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)} · Unseen calls</title>"
+            "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}</style>"
+            f"<main><p><a href='../'>Unseen calls</a></p><h1>The spans Sentry stored for one run</h1><p>Trace {_h(tid)}</p>{head}"
+            "<div class=tbl-wrap><table><thead><tr><th>op</th><th>name</th><th>call kind</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + "".join(rows) +
+            f"</tbody></table></div><footer><p>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a>.</p></footer></main>")
     return HTMLResponse(body, status_code=code if code != 200 else 200)
 
 app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/trace/{tid}", trace_page),

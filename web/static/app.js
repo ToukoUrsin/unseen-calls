@@ -46,7 +46,7 @@ async function boot() {
     if (!h) return; const a = h.all, p = $("haiku");
     p.innerHTML = "On Claude Haiku 4.5, a model aider knows, " + a.sessions + " aider chats still sent " + Math.round(100 * a.hidden_share_in) +
       "% of their input in calls you never see. aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>; the API counted <b>$" + a.cost_usd.toFixed(2) + "</b>.";
-    p.hidden = false; haiku(h);
+    p.hidden = false; haiku(h); checks(h);
     return fetch("data/sessions_haiku_fixed.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.aider_counted_minus_preamble == null) return; const x = f.all;
       p.innerHTML += " With <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">a small wrapper</a> on the same chats, aider said <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and the API counted <b>$" + x.cost_usd.toFixed(2) + "</b>.";
@@ -263,6 +263,24 @@ async function spans(tid, lane, tries = 0) {
       "</td><td>" + (s["gen_ai.usage.output_tokens"] != null ? fmt(s["gen_ai.usage.output_tokens"]) : "") + "</td><td>" + esc(s["span.status"] || "") + "</td></tr>"; }).join("");
   box.innerHTML = H + "<div class=\"tbl-wrap spans-t\"><table><thead><tr><th>op</th><th>name</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + rows +
     "</tbody></table></div><p class=\"cap\">Read live from Sentry's API (" + esc(j.source) + ", trace " + esc(tid) + "). <a href=\"trace/" + esc(tid) + "\" target=\"_blank\" rel=\"noopener\">Open as a page ↗</a></p>";
+}
+
+function checks(h) {
+  const box = $("checks-t"); if (!box) return;
+  const get = f => fetch("data/" + f).then(x => x.ok ? x.json() : null).catch(() => null);
+  Promise.all([get("sessions_haiku_fixed.json"), get("sessions_openai.json"), get("sessions_haiku_direct.json")]).then(([f, o, d]) => {
+    const links = r => (r || []).filter(z => z.trace_id).sort((a, b) => +a.task.slice(1) - +b.task.slice(1))
+      .map(z => "<a href=\"trace/" + esc(z.trace_id) + "\">" + esc(z.task.slice(1)) + "</a>").join(" ");
+    const usd = v => "$" + v.toFixed(2);
+    const rows = [["Stock aider, Claude Haiku 4.5", h.all, usd(h.all.aider_said_session_cost), usd(h.all.cost_usd), links(h.results)]];
+    if (f) rows.push(["Same chats, aider run through the fix", f.all, usd(f.all.aider_counted_minus_preamble), usd(f.all.cost_usd), links(f.results)]);
+    if (o) rows.push(["gpt-4.1-mini, straight to OpenAI's API", o.all, usd(o.all.aider_said_session_cost), usd(o.all.cost_usd) + " at list price, " + usd(o.all.billed_usd) + " with OpenAI's cache", links(o.results)]);
+    if (d) rows.push(["Claude Haiku 4.5 on aider's native Anthropic route", d.all, usd(d.all.aider_said_session_cost), usd(d.all.cost_usd), ""]);
+    let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Setup</th><th>Chats</th><th>Calls not shown to you</th><th>aider showed</th><th>The API counted</th><th>Spans per chat</th></tr></thead><tbody>";
+    for (const [name, a, said, counted, ln] of rows) t += "<tr><td>" + esc(name) + "</td><td>" + (a.sessions || a.sessions_list && a.sessions_list.length || (a.tasks / 8)) + "</td><td class=\"red\">" + a.hidden_calls + " of " + a.calls + "</td><td>" + said + "</td><td><b>" + counted + "</b></td><td class=\"tl\">" + (ln || "not split per chat") + "</td></tr>";
+    t += "</tbody></table></div><p class=\"sum-note\">Each link opens the spans Sentry stored for that chat, read from Sentry's API, no login needed. Calls not shown to you are commit messages and history summaries. The fix is one wrapper file in the repo (fix/aider_counted.py); it changes nothing aider sends.</p>";
+    box.innerHTML = t; box.parentElement.hidden = false;
+  });
 }
 
 function haiku(h) {

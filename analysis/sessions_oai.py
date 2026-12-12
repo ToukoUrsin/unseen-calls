@@ -42,6 +42,7 @@ A["tasks"] = sum(r["tasks"] for r in res); A["tasks_passed"] = sum(r["tasks_pass
 gap = sorted((out[s]["cost_usd"] - (out[s]["aider_said_session_cost"] or 0)) / out[s]["cost_usd"] for s in SS)
 A["said_under_share_min"], A["said_under_share_max"] = round(gap[0], 4), round(gap[-1], 4)
 out["all"] = A
+out["results"] = [{"task": r.get("task"), "trace_id": r.get("trace_id")} for r in res]
 out["note"] = "aider 0.86.2, --model gpt-4.1-mini, OPENAI_API_BASE pointed at relay/relay.py, upstream https://api.openai.com/v1, no gateway."
 json.dump(out, open(DST, "w"), indent=1)
 print(json.dumps(A, indent=1))
