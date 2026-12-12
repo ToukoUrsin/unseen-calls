@@ -29,14 +29,14 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 ## What it found
 
 - **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, {N['n_runs']} runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with {f(GC['bare']['in_tok'])} input tokens; aider as installed sent {f(GC['aider']['in_tok'])}. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries. On the same {N['fix_totals']['n_tasks']} tasks two settings bring the median from {f(N['fix_totals']['median_input'][0])} to {f(N['fix_totals']['median_input'][1])}. Details under "Same proxy, three agents, an open-weight model".
-- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said ${SH['aider_said_session_cost']:.2f}, the API's usage came to ${SH['cost_usd']:.2f}. `fix/aider_counted.py` makes aider's own total match. Details below.
+- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said ${SH['aider_said_session_cost']:.2f}, the API's usage came to ${SH['cost_usd']:.2f}. `fix/aider_counted.py` adds a total at quit that matches. Details below.
 
 ## The dollars: aider on Claude Haiku
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark ({SH['tasks_passed']} of {SH['tasks']} passed). aider's own running cost said **${SH['aider_said_session_cost']:.2f}**. The API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to **${SH['cost_usd']:.2f}**. Every chat came out low, by {100*SH['said_under_share_min']:.0f}% to {100*SH['said_under_share_max']:.0f}%; resampling the chats puts the overall shortfall at {100*SH['said_under_share_ci95'][0]:.0f}% to {100*SH['said_under_share_ci95'][1]:.0f}% (95% interval).
 
 - ${SH['hidden_cost_usd']:.2f} is calls aider never counts: {SH['hidden_calls']} of the {SH['calls']} calls were commit messages ({SK['commit_message']['n']}) and chat summaries ({SK['summary']['n']}) in the background.
-- ${SH['undercount_visible_usd']:.2f} is aider counting its own answers low: with streaming on it asks for no usage, so it estimates tokens with OpenAI's tokenizer.
+- ${SH['undercount_visible_usd']:.2f} is aider counting its own answers low: with streaming on it asks for no usage, so it estimates the tokens itself (first call of chat 1: it printed {SH['first_call_s1']['aider_printed']} sent, the API counted {SH['first_call_s1']['span_in_tok_minus_preamble']:,}).
 - All {SH['sessions_with_issue_3700_error']} chats ended with the two error lines from aider issue #3700. In the traces they are the last two spans: the same summary request, answered twice. At quit the model answers, then litellm fails handing its logging to a thread pool Python has already shut down, aider takes that as a failed summary and asks again. ${SH['exit_summary_pairs_cost_usd']:.2f} across the {SH['exit_summary_pairs']} chats. `fix/repro_3700.py` reproduces it with a local stand-in model, no aider needed.
 
 The gateway in front of the model adds a fixed {SH['preamble_tokens_subtracted_per_call']}-token preamble to every call (measured); it is subtracted everywhere.
@@ -62,14 +62,14 @@ No gateway: the same twelve task lists on gpt-4.1-mini, aider straight to api.op
 
 `fix/aider_counted.py` wraps aider without changing its files or what it sends: run `python fix/aider_counted.py` with aider's usual arguments, using the Python aider is installed in. It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total (aider's settings give Haiku 4.5's weak model a name that isn't in litellm's price table, so they are priced as the main model), and keeps the #3700 summary at quit from failing.
 
-The same twelve chats through it: aider's own total said **${SX['aider_counted_minus_preamble']:.2f}**, the API counted **${SX['cost_usd']:.2f}**, biggest difference in any one chat ${SX['counted_vs_api_max_abs_usd']:.2f}. {SX['sessions_with_issue_3700_error']} of {SX['sessions']} chats printed the #3700 lines.
+The same twelve chats through it: the total it prints at quit said **${SX['aider_counted_minus_preamble']:.2f}**, the API counted **${SX['cost_usd']:.2f}**, biggest difference in any one chat ${SX['counted_vs_api_max_abs_usd']:.2f}. {SX['sessions_with_issue_3700_error']} of {SX['sessions']} chats printed the #3700 lines.
 
     LANE=aider-haiku-fix AIDER="python fix/aider_counted.py" ./bench/study.sh
     python3 analysis/sessions.py runs/sessions-haiku-fixed > web/static/data/sessions_haiku_fixed.json
 
 ## Same proxy, three agents, an open-weight model
 
-A separate benchmark, in tokens. On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of {f(a['median_input_tokens_per_run'])} input tokens per task; {100 * hid / tot:.0f}% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median is {f(fx['median_input_tokens_per_run'])}, about {ratio:.0f}x less. Paired by task, the difference is {f(d['mean_diff'])} tokens per task (95% bootstrap CI {f(d['ci95'][0])} to {f(d['ci95'][1])}, n={d['n']}).
+A separate benchmark, in tokens. On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of {f(a['median_input_tokens_per_run'])} input tokens per task; {100 * hid / tot:.0f}% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median on the same {N['fix_totals']['n_tasks']} tasks goes from {f(N['fix_totals']['median_input'][0])} to {f(N['fix_totals']['median_input'][1])}, about {N['fix_totals']['median_input'][0] / N['fix_totals']['median_input'][1]:.0f}x less. Paired by task, the difference is {f(d['mean_diff'])} tokens per task (95% bootstrap CI {f(d['ci95'][0])} to {f(d['ci95'][1])}, n={d['n']}).
 
 | lane | runs | tests passed | median input tokens |
 |---|---|---|---|

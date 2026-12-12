@@ -9,14 +9,14 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 ## What it found
 
 - **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, 181 runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with 1,966 input tokens; aider as installed sent 492,681. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries. On the same 34 tasks two settings bring the median from 56,713 to 2,852. Details under "Same proxy, three agents, an open-weight model".
-- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said $4.94, the API's usage came to $7.49. `fix/aider_counted.py` makes aider's own total match. Details below.
+- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said $4.94, the API's usage came to $7.49. `fix/aider_counted.py` adds a total at quit that matches. Details below.
 
 ## The dollars: aider on Claude Haiku
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark (66 of 96 passed). aider's own running cost said **$4.94**. The API's token counts at list price ($1/M in, $5/M out) come to **$7.49**. Every chat came out low, by 28% to 43%; resampling the chats puts the overall shortfall at 32% to 37% (95% interval).
 
 - $1.42 is calls aider never counts: 312 of the 476 calls were commit messages (162) and chat summaries (150) in the background.
-- $1.13 is aider counting its own answers low: with streaming on it asks for no usage, so it estimates tokens with OpenAI's tokenizer.
+- $1.13 is aider counting its own answers low: with streaming on it asks for no usage, so it estimates the tokens itself (first call of chat 1: it printed 8.0k sent, the API counted 10,163).
 - All 12 chats ended with the two error lines from aider issue #3700. In the traces they are the last two spans: the same summary request, answered twice. At quit the model answers, then litellm fails handing its logging to a thread pool Python has already shut down, aider takes that as a failed summary and asks again. $0.11 across the 12 chats. `fix/repro_3700.py` reproduces it with a local stand-in model, no aider needed.
 
 The gateway in front of the model adds a fixed 91-token preamble to every call (measured); it is subtracted everywhere.
@@ -42,14 +42,14 @@ No gateway: the same twelve task lists on gpt-4.1-mini, aider straight to api.op
 
 `fix/aider_counted.py` wraps aider without changing its files or what it sends: run `python fix/aider_counted.py` with aider's usual arguments, using the Python aider is installed in. It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total (aider's settings give Haiku 4.5's weak model a name that isn't in litellm's price table, so they are priced as the main model), and keeps the #3700 summary at quit from failing.
 
-The same twelve chats through it: aider's own total said **$6.90**, the API counted **$6.90**, biggest difference in any one chat $0.00. 0 of 12 chats printed the #3700 lines.
+The same twelve chats through it: the total it prints at quit said **$6.90**, the API counted **$6.90**, biggest difference in any one chat $0.00. 0 of 12 chats printed the #3700 lines.
 
     LANE=aider-haiku-fix AIDER="python fix/aider_counted.py" ./bench/study.sh
     python3 analysis/sessions.py runs/sessions-haiku-fixed > web/static/data/sessions_haiku_fixed.json
 
 ## Same proxy, three agents, an open-weight model
 
-A separate benchmark, in tokens. On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of 49,791 input tokens per task; 57% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median is 2,852, about 17x less. Paired by task, the difference is 137,052 tokens per task (95% bootstrap CI 74,113 to 217,004, n=34).
+A separate benchmark, in tokens. On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of 49,791 input tokens per task; 57% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median on the same 34 tasks goes from 56,713 to 2,852, about 20x less. Paired by task, the difference is 137,052 tokens per task (95% bootstrap CI 74,113 to 217,004, n=34).
 
 | lane | runs | tests passed | median input tokens |
 |---|---|---|---|

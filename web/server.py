@@ -184,9 +184,9 @@ async def trace_page(request):
         if isinstance(it, (int, float)) and s.get("span.op") == "gen_ai.chat": tin += int(it); hin += int(it) if hidden else 0
         hid += hidden
         rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (' class="h"' if hidden else "", _h(s.get("span.op", "")),
-            _h(s.get("span.description", "")), _h(kind.replace("_", " ")), "" if it is None else f"{int(it):,}",
+            _h(s.get("span.description", "")), _h(kind.replace("_", " ") + (" (hidden)" if hidden else "")), "" if it is None else f"{int(it):,}",
             "" if s.get("gen_ai.usage.output_tokens") is None else f"{int(s['gen_ai.usage.output_tokens']):,}", _h(s.get("span.status", ""))))
-    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (red) carried {hin:,} of {tin:,} input tokens.</p>" if rows else
+    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (in red, marked hidden) carried {hin:,} of {tin:,} input tokens.</p>" if rows else
             f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
     body = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)} · Unseen calls</title>"
             "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}</style>"
