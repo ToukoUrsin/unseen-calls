@@ -16,6 +16,7 @@ row = lambda n, x: f"| {n} | {x['runs']} | {x['solved']} | {f(x['median_input_to
 TIMES = " · ".join(f"{n} {x['median_wall_s_per_run'] / 60:.1f} min" for n, x in [("bare", b), ("aider", a), ("aider, two settings", fx), ("opencode", oc), ("goose", gs)])
 WAIT = 100 * N["rate_limit_wait_share_all"]
 COST_ALL = sum(x["cost_usd"] for x in L.values())
+GC = {r["harness"]: r for r in N["runs"] if r["task"].endswith("go-counting") and (r.get("rep") or 1) == 1}
 PRICE = "$0.025 per million input tokens, $0.10 per million output"
 print(f"""# Unseen calls
 
@@ -23,7 +24,12 @@ A proxy that traces every model call a coding agent makes into Sentry Agent Trac
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
-## The number
+## What it found
+
+- **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, {N['n_runs']} runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with {f(GC['bare']['in_tok'])} input tokens; aider as installed sent {f(GC['aider']['in_tok'])}. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries. Two settings bring the median to {f(fx['median_input_tokens_per_run'])}. Details under "Same proxy, three agents, an open-weight model".
+- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said ${SH['aider_said_session_cost']:.2f}, the API's usage came to ${SH['cost_usd']:.2f}. `fix/aider_counted.py` makes aider's own total match. Details below.
+
+## The dollars: aider on Claude Haiku
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark ({SH['tasks_passed']} of {SH['tasks']} passed). aider's own running cost said **${SH['aider_said_session_cost']:.2f}**. The API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to **${SH['cost_usd']:.2f}**. Every chat came out low, by {100*SH['said_under_share_min']:.0f}% to {100*SH['said_under_share_max']:.0f}%; resampling the chats puts the overall shortfall at {100*SH['said_under_share_ci95'][0]:.0f}% to {100*SH['said_under_share_ci95'][1]:.0f}% (95% interval).
 

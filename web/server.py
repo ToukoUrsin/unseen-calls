@@ -138,6 +138,7 @@ async def health(request):
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
 SENTRY_READ_TOKEN = os.environ.get("SENTRY_READ_TOKEN"); SENTRY_ORG = os.environ.get("SENTRY_ORG", "touko-ursin")
 SENTRY_PROJECT_ID = os.environ.get("SENTRY_PROJECT_ID", "4512580045701120"); TRACE_CACHE = {}
+SNAP_DIR = Path(__file__).parent / "static" / "data" / "traces"
 TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duration", "span.status", "environment",
                 "tags[gen_ai.agent.name]", "tags[gen_ai.request.model]", "tags[gen_ai.usage.input_tokens,number]",
                 "tags[gen_ai.usage.output_tokens,number]", "tags[relay.call_kind]", "tags[gen_ai.tool.name]", "tags[relay.tool_error_kind]",
@@ -145,7 +146,9 @@ TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duratio
 
 async def get_trace(tid):
     if not re.fullmatch(r"[0-9a-f]{32}", tid): return 400, {"error": "not a trace id"}
-    if not SENTRY_READ_TOKEN: return 503, {"error": "trace view not configured"}
+    snap = SNAP_DIR / f"{tid}.json"
+    if not SENTRY_READ_TOKEN:
+        return (200, json.loads(snap.read_text())) if snap.exists() else (503, {"error": "trace view not configured"})
     hit = TRACE_CACHE.get(tid)
     if hit and time.time() - hit[0] < 120: return 200, hit[1]
     p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid}"), ("per_page", "100"),
@@ -153,13 +156,17 @@ async def get_trace(tid):
     async with httpx.AsyncClient() as c:
         r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p,
                         headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
-    if r.status_code != 200: return 502, {"error": "Sentry answered %d" % r.status_code}
+    if r.status_code != 200:
+        if snap.exists(): return 200, json.loads(snap.read_text())
+        return 502, {"error": "Sentry answered %d" % r.status_code}
     clean = lambda k: k.replace("tags[", "").replace(",number]", "").replace("]", "")
     spans = [{clean(k): v for k, v in row.items() if v not in (None, "") and k in TRACE_FIELDS} for row in r.json().get("data", [])]
     out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans,
-           "note": "Spans reach Sentry a minute or more after a run ends. Empty list: try again shortly." if not spans else None}
-    if spans: TRACE_CACHE[tid] = (time.time(), out)
-    return 200, out
+           "note": "No spans for this id. A run that just ended takes a minute or two to reach Sentry." if not spans else None}
+    if spans: TRACE_CACHE[tid] = (time.time(), out); return 200, out
+    if snap.exists():  # Sentry keeps spans for 30 days; recorded runs keep a copy of its answer
+        saved = json.loads(snap.read_text()); saved["source"] += " (copy saved while Sentry still had it)"; return 200, saved
+    return 404, out
 
 async def trace(request):
     code, out = await get_trace(request.path_params["tid"])

@@ -42,22 +42,25 @@ async function boot() {
   draw(true); summary(); liveButton();
   fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; liveButton(); } if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
   document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
+  fetch("data/numbers.json").then(x => x.ok ? x.json() : null).then(n => {
+    const g = {}; for (const r of (n && n.runs) || []) if (r.task.endsWith("go-counting") && (r.rep || 1) === 1) g[r.harness] = r;
+    if (!g.aider || !g.bare) return; const p = $("head");
+    p.innerHTML = "On one exercise, go-counting, the bare model passed with <b>" + fmtN(g.bare.in_tok) + "</b> input tokens. aider sent <b>" + fmtN(g.aider.in_tok) + "</b>, " +
+      (g.aider.hidden_in_tok / g.aider.in_tok > 0.45 && g.aider.hidden_in_tok / g.aider.in_tok < 0.55 ? "half" : Math.round(100 * g.aider.hidden_in_tok / g.aider.in_tok) + "%") + " of it in summaries it never showed you. <a href=\"trace/" + g.aider.trace_id + "\">See its spans</a>.";
+    p.hidden = false;
+  }).catch(() => {});
   fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
     if (!h) return; const a = h.all, p = $("haiku");
-    p.innerHTML = "On Claude Haiku 4.5, a model aider knows, " + a.sessions + " aider chats still sent " + Math.round(100 * a.hidden_share_in) +
-      "% of their input in calls you never see. aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>; the API counted <b>$" + a.cost_usd.toFixed(2) + "</b>.";
+    p.innerHTML = "On Claude Haiku 4.5, a model aider knows, the same kind of calls cost money: aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>, the API counted <b>$" + a.cost_usd.toFixed(2) + "</b> over " + a.sessions + " chats.";
     p.hidden = false; haiku(h); checks(h);
     return fetch("data/sessions_haiku_fixed.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.aider_counted_minus_preamble == null) return; const x = f.all;
-      p.innerHTML += " With <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">a small wrapper</a> on the same chats, aider said <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and the API counted <b>$" + x.cost_usd.toFixed(2) + "</b>.";
-      return fetch("data/sessions_openai.json").then(x => x.ok ? x.json() : null).then(o => {
-        if (!o) return; const y = o.all;
-        p.innerHTML += " Not my setup either: on gpt-4.1-mini straight to OpenAI's API, " + y.hidden_calls + " of " + y.calls + " calls were hidden, and none were in aider's total.";
-      });
+      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> makes them match: <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and <b>$" + x.cost_usd.toFixed(2) + "</b>.";
     });
   }).catch(() => {});
 }
 
+const fmtN = v => Math.round(v).toLocaleString("en-US");
 let LIVE_MODEL = "";
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
@@ -177,10 +180,11 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
       notes.push({n: noteN, lane: name, text});
       const xs = hid.map(z => z.x), lo = Math.min(...xs), hi = Math.max(...xs);
       if (!narrow) {
-        const tw = text.length * 6.4, tx = Math.max(0, Math.min(lo, W - tw));
+        const tw = text.length * 7, tx = Math.max(0, Math.min(lo, W - tw));
         for (const z of hid) el("line", {class: "note-l", x1: z.x, x2: z.x, y1: z.top, y2: 18}, g);
         el("line", {class: "note-l", x1: Math.min(lo, tx), x2: Math.max(hi, Math.min(lo, tx) + 8), y1: 18, y2: 18}, g);
         const t = el("text", {class: "note-t", x: tx, y: 13}, g); t.textContent = text;
+        requestAnimationFrame(() => { try { const w = t.getComputedTextLength(); if (w && tx + w > W) t.setAttribute("x", Math.max(0, W - w)); } catch (e) {} });
       } else {
         const t = el("text", {x: lo > W - 90 ? W - 1 : lo, y: Math.min(...hid.map(z => z.top)) - 4, "font-size": 11, fill: "#b8261b", "text-anchor": lo > W - 90 ? "end" : "start"}, g); t.textContent = "hidden, note " + noteN + " ↓";
       }
@@ -274,7 +278,7 @@ function checks(h) {
     const usd = v => "$" + v.toFixed(2);
     const rows = [["Stock aider, Claude Haiku 4.5", h.all, usd(h.all.aider_said_session_cost), usd(h.all.cost_usd), links(h.results)]];
     if (f) rows.push(["Same chats, aider run through the fix", f.all, usd(f.all.aider_counted_minus_preamble), usd(f.all.cost_usd), links(f.results)]);
-    if (o) rows.push(["gpt-4.1-mini, straight to OpenAI's API", o.all, usd(o.all.aider_said_session_cost), usd(o.all.cost_usd) + " at list price, " + usd(o.all.billed_usd) + " with OpenAI's cache", links(o.results)]);
+    if (o) rows.push(["gpt-4.1-mini, straight to OpenAI's API", o.all, usd(o.all.aider_said_session_cost), usd(o.all.cost_usd) + " (" + usd(o.all.billed_usd) + " with OpenAI's cache)", links(o.results)]);
     if (d) rows.push(["Claude Haiku 4.5 on aider's native Anthropic route", d.all, usd(d.all.aider_said_session_cost), usd(d.all.cost_usd), ""]);
     let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Setup</th><th>Chats</th><th>Calls not shown to you</th><th>aider showed</th><th>The API counted</th><th>Spans per chat</th></tr></thead><tbody>";
     for (const [name, a, said, counted, ln] of rows) t += "<tr><td>" + esc(name) + "</td><td>" + (a.sessions || a.sessions_list && a.sessions_list.length || (a.tasks / 8)) + "</td><td class=\"red\">" + a.hidden_calls + " of " + a.calls + "</td><td>" + said + "</td><td><b>" + counted + "</b></td><td class=\"tl\">" + (ln || "not split per chat") + "</td></tr>";

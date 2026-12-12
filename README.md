@@ -4,7 +4,12 @@ A proxy that traces every model call a coding agent makes into Sentry Agent Trac
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
-## The number
+## What it found
+
+- **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, 181 runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with 1,966 input tokens; aider as installed sent 492,681. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries. Two settings bring the median to 2,852. Details under "Same proxy, three agents, an open-weight model".
+- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said $4.94, the API's usage came to $7.49. `fix/aider_counted.py` makes aider's own total match. Details below.
+
+## The dollars: aider on Claude Haiku
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark (66 of 96 passed). aider's own running cost said **$4.94**. The API's token counts at list price ($1/M in, $5/M out) come to **$7.49**. Every chat came out low, by 28% to 43%; resampling the chats puts the overall shortfall at 32% to 37% (95% interval).
 
