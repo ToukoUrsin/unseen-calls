@@ -6,6 +6,7 @@ DD = os.path.dirname(os.path.abspath(sys.argv[1]))
 SH = json.load(open(os.path.join(DD, "sessions_haiku.json")))["all"]; SK = SH["by_kind"]
 SX = json.load(open(os.path.join(DD, "sessions_haiku_fixed.json")))["all"]
 SD = json.load(open(os.path.join(DD, "sessions_haiku_direct.json")))["all"]
+SO = json.load(open(os.path.join(DD, "sessions_openai.json")))["all"]
 f = lambda x: f"{x:,.0f}"
 a, fx, b, oc, gs = L["aider"], L["aider-fix"], L["bare"], L["opencode"], L["goose"]
 d = P["aider_minus_aider_fix_input_tokens"]
@@ -42,6 +43,12 @@ Control run: the task lists of chats 1 to {len(SD['chats'])} again, on aider's n
     UPSTREAM=<Anthropic-compatible base URL> UPSTREAM_KEY=... FORCE_MODEL=claude-haiku-4-5-20251001 SENTRY_DSN=... RELAY_LOG=bench/sess_direct/out/relay.jsonl uvicorn anthropic_relay:app --port 18978 --app-dir bench
     ROOT=$PWD/bench/sess_direct ./bench/session_direct.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose
     python3 analysis/sessions_direct.py runs/sessions-haiku-direct web/static/data/sessions_haiku_direct.json
+
+No gateway: the same twelve task lists on gpt-4.1-mini, aider straight to api.openai.com through relay/relay.py. {SO['hidden_calls']} of {SO['calls']} calls were commit messages and summaries, none of them in aider's total: aider said **${SO['aider_said_session_cost']:.2f}**, the calls come to **${SO['cost_usd']:.2f}** at list price. aider's token counts were right this time ({SO['visible_in_tok']/1e6:.2f}M vs {SO['aider_said_sent']/1e6:.2f}M printed). OpenAI's automatic prompt caching, which aider doesn't price either, brings the cost at OpenAI's prices down to ${SO['billed_usd']:.2f}. `runs/sessions-openai/relay.jsonl` is rebuilt from the spans in Sentry with `analysis/from_sentry.py`.
+
+    ROOT=$PWD/bench/sess_oai UPSTREAM=https://api.openai.com/v1 UPSTREAM_KEY=... FORCE_MODEL=gpt-4.1-mini SENTRY_ENV=sessions-openai ./bench/relay_up.sh
+    ROOT=$PWD/bench/sess_oai ./bench/session_oai.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose
+    python3 analysis/sessions_oai.py runs/sessions-openai web/static/data/sessions_openai.json
 
 ## The fix
 
