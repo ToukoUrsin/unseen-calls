@@ -40,7 +40,7 @@ async function boot() {
   $("go").addEventListener("click", goLive);
   $("go-msg").addEventListener("click", e => { const a = e.target.closest("a.pick"); if (!a) return; e.preventDefault(); s.value = a.dataset.t; s.dispatchEvent(new Event("change")); $("go").focus(); });
   draw(true); summary(); liveButton();
-  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; liveButton(); } if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
+  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; REC_MODEL = h.recorded_model || ""; liveButton(); } if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
   document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
   fetch("data/numbers.json").then(x => x.ok ? x.json() : null).then(n => {
     const g = {}; for (const r of (n && n.runs) || []) if (r.task.endsWith("go-counting") && (r.rep || 1) === 1) g[r.harness] = r;
@@ -61,13 +61,15 @@ async function boot() {
 }
 
 const fmtN = v => Math.round(v).toLocaleString("en-US");
-let LIVE_MODEL = "";
+let LIVE_MODEL = "", REC_MODEL = "";
+const mname = m => (m || "").replace(/^.*\//, "");
+const modelLine = m => !m || !REC_MODEL || m === REC_MODEL ? (mname(m) || "Nemotron") + ", the model of the recorded runs," : mname(m) + " (a larger Nemotron: " + mname(REC_MODEL) + ", the model of the recorded runs, is not answering on NVIDIA's free API right now),";
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
-  else if (LV && LV.done && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + (LIVE_MODEL || "Nemotron") + ", the model of the recorded runs, through NVIDIA's free API. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
+  else if (LV && LV.done && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + modelLine(LIVE_MODEL) + " through NVIDIA's free API. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -106,6 +108,7 @@ function attach(rid, task, note) {
     if (ev.type === "start") { LV.t0 = ev.t; LV.tstart = ev.t; LV.model = ev.model; for (const l of LV.lanes) LV.runs[l].status = "running"; }
     else if (ev.type === "chat" && run) {
       if (LV.t0 == null) LV.t0 = ev.t0;
+      if (ev.model) LV.model = ev.model;
       run.calls.push({a: ev.t0 - LV.t0, b: ev.t1 - LV.t0, wait: 0, kind: ev.kind, hidden: ev.kind !== "agent_step", inp: ev.in_tok, out: ev.out_tok,
         tools_offered: ev.tools_offered, schema: ev.schema, asked: ev.tools || [], head: ev.head || "", text: ev.text || "", err: ev.status !== 200 ? "status " + ev.status : null});
     } else if (ev.type === "tool" && run) run.tools.push({a: ev.t0 - LV.t0, b: ev.t1 - LV.t0, tool: ev.tool, err: ev.error});
@@ -126,7 +129,7 @@ function drawLive() {
   if (!LV || LV.task !== cur) return;
   const el2 = LV.tstart ? Date.now() / 1000 - LV.tstart : (performance.now() - LV.started) / 1000;
   const m = $("go-msg");
-  if (!LV.done) m.textContent = (LV.note ? LV.note + " " : "") + "Live: " + Math.round(el2) + " s on " + (LV.model || "Nemotron") + ". Every bar below is a real call landing now.";
+  if (!LV.done) m.textContent = (LV.note ? LV.note + " " : "") + "Live: " + Math.round(el2) + " s on " + (mname(LV.model) || "Nemotron") + ". Every bar below is a real call landing now.";
   renderSheet($("sheet"), $("notes"), LV.runs, LV.lanes, {animate: false, src: "live", tmin: LV.done ? 1 : Math.max(20, el2 * 1.1)});
   if (sel && sel.src === "live") detail();
 }

@@ -84,7 +84,7 @@ async def live_run(rid, task):
     q = LIVE[rid]["q"]
     for lane in LANES: relay.LISTENERS[(lane, rid)] = q
     try:
-        q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=MODEL))
+        q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=relay.current_model() or MODEL))
         await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)
     finally:
         q.put_nowait(dict(type="done", t=time.time()))
@@ -132,7 +132,7 @@ async def events(request):
 
 async def health(request):
     a = STATE["active"]
-    return JSONResponse({"ok": True, "live": a is None, "model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
+    return JSONResponse({"ok": True, "live": a is None, "model": relay.current_model() or MODEL, "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.

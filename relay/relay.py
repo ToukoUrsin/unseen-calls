@@ -24,6 +24,20 @@ client = httpx.AsyncClient(timeout=httpx.Timeout(float(os.environ.get("UPSTREAM_
 SEM = asyncio.Semaphore(int(os.environ.get("UPSTREAM_CONCURRENCY", "3")))
 ABSORB_429 = os.environ.get("ABSORB_429", "1") == "1"
 MAX_RETRIES = int(os.environ.get("MAX_RETRIES", "12"))
+# If the forced model gives no answer headers within PRIMARY_WAIT s (or 429/5xx), the call moves to FALLBACK_MODEL and the
+# primary is skipped for PRIMARY_COOLDOWN s. The span records the model that answered (gen_ai.response.model).
+FALLBACK_MODEL = os.environ.get("FALLBACK_MODEL")
+PRIMARY_WAIT = float(os.environ.get("PRIMARY_WAIT", "30"))
+PRIMARY_COOLDOWN = float(os.environ.get("PRIMARY_COOLDOWN", "900"))
+PRIMARY_DOWN_UNTIL = 0.0
+def current_model():
+    return FALLBACK_MODEL if (FALLBACK_MODEL and FORCE_MODEL and time.time() < PRIMARY_DOWN_UNTIL) else FORCE_MODEL
+def _primary(body):
+    return body is not None and FALLBACK_MODEL and FORCE_MODEL and body.get("model") == FORCE_MODEL
+def _to_fallback(body, info, why):
+    global PRIMARY_DOWN_UNTIL
+    PRIMARY_DOWN_UNTIL = time.time() + PRIMARY_COOLDOWN
+    body["model"] = FALLBACK_MODEL; info["fallback"] = why
 
 # Calls a harness makes that its user never sees in the terminal. Matched on the system prompt / first message.
 HIDDEN = [
@@ -43,7 +57,7 @@ def classify(msgs):
         if rx.search(head): return kind, head[:400]
     return "agent_step", head[:400]
 
-async def upstream(method_post, *a, **kw):
+async def upstream(method_post, *a, body=None, wait=None, **kw):
     """Run one upstream request under the concurrency limit, retrying 429/5xx when ABSORB_429. Returns (resp_or_exc, info)."""
     info = dict(attempts=0, r429=0, r5xx=0, queue_s=0.0, backoff_s=0.0)
     tq = time.time()
@@ -52,11 +66,24 @@ async def upstream(method_post, *a, **kw):
         for i in range(MAX_RETRIES + 1):
             info["attempts"] += 1
             try:
-                r = await method_post(*a, **kw)
+                if _primary(body):
+                    r = await asyncio.wait_for(method_post(*a, **kw), wait or PRIMARY_WAIT)
+                else:
+                    r = await method_post(*a, **kw)
+            except asyncio.TimeoutError as e:
+                if _primary(body):
+                    _to_fallback(body, info, f"no answer in {wait or PRIMARY_WAIT:.0f} s"); continue
+                if i < MAX_RETRIES and ABSORB_429:
+                    d = min(60, 2 * 2 ** i); info["backoff_s"] += d; await asyncio.sleep(d); continue
+                return e, info
             except Exception as e:
                 if i < MAX_RETRIES and ABSORB_429:
                     d = min(60, 2 * 2 ** i); info["backoff_s"] += d; await asyncio.sleep(d); continue
                 return e, info
+            if (r.status_code == 429 or r.status_code >= 500) and _primary(body):
+                try: await r.aclose()
+                except Exception: pass
+                _to_fallback(body, info, f"HTTP {r.status_code}"); continue
             if r.status_code == 429 or r.status_code >= 500:
                 if r.status_code == 429: info["r429"] += 1
                 else: info["r5xx"] += 1
@@ -161,7 +188,7 @@ async def chat(request):
     raw = await request.body(); body = json.loads(raw)
     run = get_run(h, t); t_req = time.time(); on_request(run, body, t_req)
     run.n += 1; run.stats["calls"] += 1
-    asked_model = body.get("model"); model = FORCE_MODEL or asked_model; body["model"] = model
+    asked_model = body.get("model"); model = current_model() or asked_model; body["model"] = model
     msgs = body.get("messages", []); tools = body.get("tools") or []
     schema_chars = len(json.dumps(tools)) if tools else 0
     sys_chars = sum(len(m["content"]) if isinstance(m.get("content"), str) else len(json.dumps(m.get("content")))
@@ -205,7 +232,11 @@ async def chat(request):
         if run.stats["first_in_tok"] is None and it: run.stats["first_in_tok"] = it
         sp.set_data("gen_ai.usage.input_tokens", it); sp.set_data("gen_ai.usage.output_tokens", ot)
         sp.set_data("gen_ai.usage.input_tokens.cached", ct); sp.set_data("gen_ai.usage.output_tokens.reasoning", rt)
-        sp.set_data("gen_ai.usage.total_tokens", it + ot); sp.set_data("gen_ai.response.model", model)
+        sp.set_data("gen_ai.usage.total_tokens", it + ot); sp.set_data("gen_ai.response.model", body.get("model") or model)
+        if up.get("fallback"):
+            sp.set_data("relay.fallback", up["fallback"]); sp.set_data("relay.fallback_model", body.get("model"))
+            try: sp.description = sp.description.replace("chat " + model, "chat " + body.get("model"), 1)
+            except Exception: pass
         if content: sp.set_data("gen_ai.response.text", J(content, 12000))
         parts = ([{"type": "text", "content": (content or "")[:8000]}] if content else []) + \
                 [{"type": "tool_call", "id": x.get("id"), "name": (x.get("function") or {}).get("name"), "arguments": ((x.get("function") or {}).get("arguments") or "")[:2000]} for x in (tcs or [])]
@@ -238,11 +269,11 @@ async def chat(request):
                    content_chars=len(content or ""), tool_names=[(x.get("function") or {}).get("name") for x in (tcs or [])])
         LOG.write(json.dumps(rec) + "\n"); LOG.flush()
         emit(run, dict(type="chat", step=run.n, kind=kind, t0=t_req, t1=t_end, in_tok=it, out_tok=ot, status=status,
-                       r429=up.get("r429", 0), tools=[(x.get("function") or {}).get("name") for x in (tcs or [])],
+                       r429=up.get("r429", 0), model=body.get("model"), fallback=up.get("fallback"), tools=[(x.get("function") or {}).get("name") for x in (tcs or [])],
                        text=(content or "")[:400], head=head[:400], tools_offered=len(tools), schema=schema_chars))
 
     if not stream:
-        r, info = await upstream(client.post, UP + "/chat/completions", json=body, headers=hdr); up.update(info)
+        r, info = await upstream(client.post, UP + "/chat/completions", json=body, headers=hdr, body=body, wait=3 * PRIMARY_WAIT); up.update(info)
         if isinstance(r, Exception):
             finish(599, None, None, None, err=repr(r)); return JSONResponse({"error": {"message": repr(r)}}, status_code=502)
         if r.status_code != 200:
@@ -260,7 +291,7 @@ async def chat(request):
                 if rr.status_code != 200:
                     await rr.aread(); await rr.aclose()
                 return rr
-            r, info = await upstream(opener); up.update(info)
+            r, info = await upstream(opener, body=body); up.update(info)
             if isinstance(r, Exception): raise r
             try:
                 status = r.status_code
