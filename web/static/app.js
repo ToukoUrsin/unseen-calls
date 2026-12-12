@@ -68,7 +68,7 @@ function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
-  else if (LV && LV.done && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
+  else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
   else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + modelLine(LIVE_MODEL) + " through NVIDIA's free API. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
@@ -92,7 +92,7 @@ async function goLive() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
   if (!j.joined) sessionStorage.setItem("liveRun", j.run);
-  attach(j.run, j.task || cur, j.joined ? "Someone else started this run a moment ago, so you are watching it. One live run goes at a time." : "");
+  attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "Another visitor's live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "Another visitor started this run a moment ago, so you are watching it. One live run goes at a time.") : "");
 }
 
 function attach(rid, task, note) {
@@ -121,7 +121,10 @@ function attach(rid, task, note) {
     } else if (ev.type === "done") { LV.done = true; LV.secs = LV.tstart ? ev.t - LV.tstart : (performance.now() - LV.started) / 1000; es.close(); clearInterval(LV.timer); liveButton(); }
     drawLive();
   };
-  es.onerror = () => { if (!LV.done) { m.textContent = "Lost the live stream. The run is still traced in Sentry."; LV.done = true; clearInterval(LV.timer); liveButton(); } };
+  es.onerror = () => {   // the browser reconnects by itself and the server resumes after the last event it sent
+    if (LV.done) return;
+    if (es.readyState === 2) { m.textContent = "Lost the live stream. The run is still traced in Sentry: reload in a minute to see it."; LV.done = true; LV.lost = true; clearInterval(LV.timer); liveButton(); }
+  };
   drawLive();
 }
 
@@ -235,7 +238,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
   for (let s = 0; s <= tmax; s += step) {
     const xx = (s / tmax) * (AW - 2) + 1;
     el("line", {x1: xx, x2: xx, y1: 0, y2: 5, stroke: "#1c1b18"}, asvg);
-    const t = el("text", {x: xx, y: 17, "font-size": 11, fill: "#55534c", "text-anchor": s === 0 ? "start" : "middle"}, asvg); t.textContent = s + (s === 0 ? " s" : "");
+    const t = el("text", {x: xx, y: 17, "font-size": 11, fill: "#55534c", "text-anchor": s === 0 ? "start" : "middle"}, asvg); t.textContent = (+s.toPrecision(6)) + (s === 0 ? " s" : "");
   }
   notesEl.innerHTML = notes.map(n => "<li><b>" + esc(n.lane) + "</b>: " + esc(n.text) + "</li>").join("");
 }

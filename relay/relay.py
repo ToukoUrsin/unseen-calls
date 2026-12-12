@@ -30,6 +30,20 @@ FALLBACK_MODEL = os.environ.get("FALLBACK_MODEL")
 PRIMARY_WAIT = float(os.environ.get("PRIMARY_WAIT", "30"))
 PRIMARY_COOLDOWN = float(os.environ.get("PRIMARY_COOLDOWN", "900"))
 PRIMARY_DOWN_UNTIL = 0.0
+RUN_MODEL = {}   # live run id -> the model every call of that run uses
+async def pick_run_model(rid):
+    """Probe the forced model once (short request) unless it is cooling down; pin the run to whichever answers."""
+    if FALLBACK_MODEL and FORCE_MODEL and time.time() >= PRIMARY_DOWN_UNTIL:
+        body = {"model": FORCE_MODEL, "messages": [{"role": "user", "content": "Reply with: ok"}], "max_tokens": 5}
+        info = {}
+        try:
+            r = await asyncio.wait_for(client.post(UP + "/chat/completions", json=body,
+                                                   headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"}), PRIMARY_WAIT / 2)
+            if r.status_code != 200: _to_fallback(body, info, f"HTTP {r.status_code}")
+        except Exception:
+            _to_fallback(body, info, "no answer")
+    RUN_MODEL[rid] = current_model()
+    return RUN_MODEL[rid]
 def current_model():
     return FALLBACK_MODEL if (FALLBACK_MODEL and FORCE_MODEL and time.time() < PRIMARY_DOWN_UNTIL) else FORCE_MODEL
 def _primary(body):
@@ -188,7 +202,7 @@ async def chat(request):
     raw = await request.body(); body = json.loads(raw)
     run = get_run(h, t); t_req = time.time(); on_request(run, body, t_req)
     run.n += 1; run.stats["calls"] += 1
-    asked_model = body.get("model"); model = current_model() or asked_model; body["model"] = model
+    asked_model = body.get("model"); model = RUN_MODEL.get(t) or current_model() or asked_model; body["model"] = model
     msgs = body.get("messages", []); tools = body.get("tools") or []
     schema_chars = len(json.dumps(tools)) if tools else 0
     sys_chars = sum(len(m["content"]) if isinstance(m.get("content"), str) else len(json.dumps(m.get("content")))

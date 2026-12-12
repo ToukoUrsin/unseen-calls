@@ -5,7 +5,7 @@ from pathlib import Path
 D = Path(__file__).resolve().parent.parent / "web" / "static" / "data"
 N = json.loads((D / "numbers.json").read_text()); RJ = json.loads((D / "runs.json").read_text())
 SH = json.loads((D / "sessions_haiku.json").read_text()); SF = json.loads((D / "sessions_haiku_fixed.json").read_text())
-SO = json.loads((D / "sessions_openai.json").read_text())
+SO = json.loads((D / "sessions_openai.json").read_text()); SDH = json.loads((D / "sessions_haiku_direct.json").read_text())
 L, P, runs = N["lanes"], N["paired"], N["runs"]
 f = lambda x: f"{x:,.0f}"
 d2 = lambda x: "$" + f"{x:.2f}"
@@ -71,6 +71,9 @@ sec("The same 12 chats through the wrapper", f"<p>fix/aider_counted.py prints on
     table(["Chat", "aider's running line", "Wrapper printed at quit", "The API counted (preamble in)", "Difference", "Sentry"], fr2))
 O = SO["all"]
 sec("Without the gateway: gpt-4.1-mini straight to api.openai.com", f"<p>The same task lists with nothing in between: {O.get('hidden_calls')} of {O.get('calls')} calls were hidden. aider's total said {d2(O.get('aider_said_session_cost', 0))}; the usage OpenAI returned came to {d2(O.get('cost_usd', 0))} at list price, {d2(O.get('billed_usd', 0))} after OpenAI's cached-input discount.</p>")
+SDA = SDH["all"]; sdk = sorted(k for k in SDH if k.startswith("s") and k[1:].isdigit())
+sec(f"aider's native anthropic/ route: {len(sdk)} chats", f"<p>aider run with <code>--model anthropic/claude-haiku-4-5</code>, a name aider knows the price of, through the same gateway's Anthropic-compatible endpoint, on the task lists of chats 1 to {len(sdk)}. <b>aider said</b> is its last session cost line; <b>at list price</b> prices every span's usage at Haiku's uncached list price, as aider does, with the {SDA['preamble_tokens_subtracted_per_call']}-token preamble taken out. Totals: aider said <b>{d2(SDA['aider_said_session_cost'])}</b>, at list price <b>{d2(SDA['cost_usd'])}</b>; {SDA['hidden_calls']} of {SDA['calls']} calls were commit messages or summaries.</p>" +
+    table(["Chat", "Model calls", "Hidden calls", "aider said", "At list price"], [[k[1:], SDH[k]["calls"], SDH[k]["hidden_calls"], d2(SDH[k]["aider_said_session_cost"]), d2(SDH[k]["cost_usd"])] for k in sdk]))
 page = ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Where each number comes from · Unseen calls</title>"
         "<link rel=stylesheet href='style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}section{margin:2.2rem 0}h2{font-size:1.2rem}td{vertical-align:top}</style>"
         "<main><p><a href='./'>Unseen calls</a></p><h1>Where each number in the post comes from</h1>"

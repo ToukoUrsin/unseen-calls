@@ -84,11 +84,13 @@ async def live_run(rid, task):
     q = LIVE[rid]["q"]
     for lane in LANES: relay.LISTENERS[(lane, rid)] = q
     try:
-        q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=relay.current_model() or MODEL))
+        m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
+        q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=m or MODEL))
         await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)
     finally:
         q.put_nowait(dict(type="done", t=time.time()))
         for lane in LANES: relay.LISTENERS.pop((lane, rid), None)
+        relay.RUN_MODEL.pop(rid, None)
         STATE["active"] = None
         shutil.rmtree(f"/tmp/live/{rid}", ignore_errors=True)
 
@@ -119,11 +121,13 @@ async def events(request):
     rid = request.path_params["rid"]
     if rid not in LIVE: return JSONResponse({"error": "no such run"}, status_code=404)
     async def gen():
-        i = 0; st = LIVE[rid]
+        st = LIVE[rid]
+        try: i = int(request.headers.get("last-event-id", "-1")) + 1   # a reconnecting browser resumes after the last event it got
+        except ValueError: i = 0
         while True:
             while i < len(st["events"]):
                 ev = st["events"][i]; i += 1
-                yield "data: " + json.dumps(ev) + "\n\n"
+                yield f"id: {i - 1}\ndata: " + json.dumps(ev) + "\n\n"
                 if ev.get("type") == "done": return
             try: await asyncio.wait_for(st["cond"].wait(), 15)
             except asyncio.TimeoutError: yield ": ping\n\n"
@@ -177,19 +181,19 @@ def _h(s): return html.escape(str(s), quote=True)
 async def trace_page(request):
     """The same spans as /api/trace, as a plain HTML table: readable without JavaScript or a Sentry login."""
     tid = request.path_params["tid"]; code, j = await get_trace(tid)
-    rows, hid, tin, hin = [], 0, 0, 0
+    rows, hid, tin, hin, hz = [], 0, 0, 0, 0
     for s in j.get("spans") or []:
         if s.get("span.op") == "function": continue
         kind = s.get("relay.call_kind") or ""; it = s.get("gen_ai.usage.input_tokens"); hidden = bool(kind) and kind != "agent_step"
         if isinstance(it, (int, float)) and s.get("span.op") == "gen_ai.chat": tin += int(it); hin += int(it) if hidden else 0
-        hid += hidden
+        hid += hidden and bool(it); hz += hidden and not it
         rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (' class="h"' if hidden else "", _h(s.get("span.op", "")),
             _h(s.get("span.description", "")), _h(kind.replace("_", " ") + (" (hidden)" if hidden else "")), "" if it is None else f"{int(it):,}",
             "" if s.get("gen_ai.usage.output_tokens") is None else f"{int(s['gen_ai.usage.output_tokens']):,}", _h(s.get("span.status", ""))))
-    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (in red, marked hidden) carried {hin:,} of {tin:,} input tokens.</p>" if rows else
+    head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (in red, marked hidden) carried {hin:,} of {tin:,} input tokens" + (f", and {hz} more hidden {'call' if hz == 1 else 'calls'} got no answer (0 tokens)" if hz else "") + ".</p>" if rows else
             f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
     body = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)} · Unseen calls</title>"
-            "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}</style>"
+            "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}@media(max-width:600px){th:first-child,td:first-child{display:none}.tl{word-break:normal;overflow-wrap:anywhere}}</style>"
             f"<main><p><a href='../'>Unseen calls</a></p><h1>The spans Sentry stored for one run</h1><p>Trace {_h(tid)}</p>{head}"
             "<div class=tbl-wrap><table><thead><tr><th>op</th><th>name</th><th>call kind</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + "".join(rows) +
             f"</tbody></table></div><footer><p>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a>.</p></footer></main>")

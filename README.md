@@ -8,8 +8,8 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 
 ## What it found
 
-- **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, 181 runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with 1,966 input tokens; aider as installed sent 492,681. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries. On the same 34 tasks two settings bring the median from 56,713 to 2,852. Details under "Same proxy, three agents, an open-weight model".
-- **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said $4.94, the API's usage came to $7.49. `fix/aider_counted.py` adds a total at quit that matches. Details below.
+- **aider undercounts its own cost.** Claude Haiku 4.5, a model aider knows, twelve ordinary chats: aider said $4.94, the API's usage came to $7.49, every chat low. The gap is commit-message and summary calls aider never prices, plus streamed token counts it estimates. `fix/aider_counted.py` adds a total at quit that matches. Details below.
+- **On a model aider doesn't know, the same calls cost tokens.** Open-weight model, three open-source agents: aider, opencode, goose and the bare model on the same Exercism exercises, 181 runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with 1,966 input tokens; aider as installed sent 492,681. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries. On the same 34 tasks two settings bring the median from 56,713 to 2,852. Details under "Same proxy, three agents, an open-weight model".
 
 ## The dollars: aider on Claude Haiku
 
@@ -78,7 +78,7 @@ Median time per run: bare 4.9 min · aider 8.1 min · aider, two settings 5.1 mi
 
 ## Real or synthetic
 
-All runs are real. The Haiku chats are stock aider through an OpenAI-compatible gateway I run, token counts from the API's usage field. The benchmark runs are unmodified aider, opencode and goose from their official installers, on 181 runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint, so a run can take a few minutes when it is busy.
+All runs are real. The Haiku chats are stock aider through an OpenAI-compatible gateway I run, token counts from the API's usage field. The benchmark runs are unmodified aider, opencode and goose from their official installers, on 181 runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint; if it gives no answer within 30 s, the run moves to a larger Nemotron (nemotron-3-ultra-550b-a55b) on the same endpoint and the page names the model. A run can take a few minutes when the endpoint is busy.
 
 ## Limits
 
