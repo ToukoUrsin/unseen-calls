@@ -66,9 +66,18 @@ function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
-  else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
+  else if (LV && LV.done && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
   else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + (LIVE_MODEL || "a hosted model") + " (the recorded runs used Nemotron). Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
+}
+
+function livePayoff() {
+  const r = LV && LV.runs.aider; if (!r || !r.calls.length) return "";
+  const hid = r.calls.filter(c => c.hidden), hidTok = hid.reduce((s, c) => s + (c.inp || 0), 0);
+  const traced = r.result.in_tok || r.calls.reduce((s, c) => s + (c.inp || 0), 0), said = r.result.self_sent;
+  if (!hid.length) return "This time aider made no hidden call. ";
+  return (said ? "aider told you " + kfmt(said) + " tokens sent. Sentry saw " + kfmt(traced) + ". " : "Sentry saw " + kfmt(traced) + " tokens from aider. ") +
+    fmtN(hidTok) + " of them went to " + (hid.length === 1 ? "one call" : hid.length + " calls") + " aider never showed you (" + [...new Set(hid.map(c => KIND[c.kind] || c.kind))].join(", ") + "). ";
 }
 
 async function goLive() {
