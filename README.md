@@ -19,6 +19,12 @@ Reproduce:
     ./bench/study.sh    # relay + twelve aider chats (needs an OpenAI-compatible endpoint and a Sentry DSN, see bench/relay_up.sh)
     python3 analysis/sessions.py runs/sessions-haiku > web/static/data/sessions_haiku.json
 
+Control run: the task lists of chats 1 to 6 again, on aider's native Anthropic route (`--model anthropic/claude-haiku-4-5`, a name aider has its own price for) instead of the openrouter/ name. aider said **$2.19**, the API counted **$4.60**; 147 of 229 calls were commit messages and summaries ($1.90), and aider's visible token counts were 1.24x low. `bench/anthropic_relay.py` is the counting proxy for this route.
+
+    UPSTREAM=<Anthropic-compatible base URL> UPSTREAM_KEY=... FORCE_MODEL=claude-haiku-4-5-20251001 SENTRY_DSN=... RELAY_LOG=bench/sess_direct/out/relay.jsonl uvicorn anthropic_relay:app --port 18978 --app-dir bench
+    ROOT=$PWD/bench/sess_direct ./bench/session_direct.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose
+    python3 analysis/sessions_direct.py runs/sessions-haiku-direct web/static/data/sessions_haiku_direct.json
+
 ## The fix
 
 `fix/aider_counted.py` wraps aider without changing its files or what it sends: run `python fix/aider_counted.py` with aider's usual arguments, using the Python aider is installed in. It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total (aider's settings give Haiku 4.5's weak model a name that isn't in litellm's price table, so they are priced as the main model), and keeps the #3700 summary at quit from failing.

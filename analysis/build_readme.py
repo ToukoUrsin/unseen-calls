@@ -5,6 +5,7 @@ N = json.load(open(sys.argv[1])); L = N["lanes"]; P = N["paired"]
 DD = os.path.dirname(os.path.abspath(sys.argv[1]))
 SH = json.load(open(os.path.join(DD, "sessions_haiku.json")))["all"]; SK = SH["by_kind"]
 SX = json.load(open(os.path.join(DD, "sessions_haiku_fixed.json")))["all"]
+SD = json.load(open(os.path.join(DD, "sessions_haiku_direct.json")))["all"]
 f = lambda x: f"{x:,.0f}"
 a, fx, b, oc, gs = L["aider"], L["aider-fix"], L["bare"], L["opencode"], L["goose"]
 d = P["aider_minus_aider_fix_input_tokens"]
@@ -35,6 +36,12 @@ Reproduce:
 
     ./bench/study.sh    # relay + twelve aider chats (needs an OpenAI-compatible endpoint and a Sentry DSN, see bench/relay_up.sh)
     python3 analysis/sessions.py runs/sessions-haiku > web/static/data/sessions_haiku.json
+
+Control run: the task lists of chats 1 to {len(SD['chats'])} again, on aider's native Anthropic route (`--model anthropic/claude-haiku-4-5`, a name aider has its own price for) instead of the openrouter/ name. aider said **${SD['aider_said_session_cost']:.2f}**, the API counted **${SD['cost_usd']:.2f}**; {SD['hidden_calls']} of {SD['calls']} calls were commit messages and summaries (${SD['hidden_cost_usd']:.2f}), and aider's visible token counts were {SD['visible_in_ratio']:.2f}x low. `bench/anthropic_relay.py` is the counting proxy for this route.
+
+    UPSTREAM=<Anthropic-compatible base URL> UPSTREAM_KEY=... FORCE_MODEL=claude-haiku-4-5-20251001 SENTRY_DSN=... RELAY_LOG=bench/sess_direct/out/relay.jsonl uvicorn anthropic_relay:app --port 18978 --app-dir bench
+    ROOT=$PWD/bench/sess_direct ./bench/session_direct.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose
+    python3 analysis/sessions_direct.py runs/sessions-haiku-direct web/static/data/sessions_haiku_direct.json
 
 ## The fix
 
