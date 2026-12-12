@@ -23,6 +23,9 @@ for s in sorted(set(c['t'] for c in calls)):
     said=re.findall(r'Tokens: ([0-9.]+k?) sent, ([0-9.]+k?) received', log)
     a['aider_said_sent']=sum(k(x) for x,_ in said); a['aider_said_lines']=len(said)
     costs=re.findall(r'Cost: \$[0-9.]+ message, \$([0-9.]+) session', log); a['aider_said_session_cost']=float(costs[-1]) if costs else None
+    cc=re.findall(r'Session cost counting every call: \$([0-9.]+)', log)  # only with fix/aider_counted.py
+    if cc: a['aider_counted_session_cost']=float(cc[-1]); a['aider_counted_minus_preamble']=round(float(cc[-1])-a['calls']*OVH*PIN/1e6,4)
+    a['cost_with_preamble_usd']=round(a['cost_usd']+a['calls']*OVH*PIN/1e6,4)
     a['summarizer_failed_at_exit']='summarizer unexpectedly failed for all models' in log
     a['summary_errors_lines']=len(re.findall('Summarization failed', log))
     a['non200']=sum(1 for r in recs if 'END' not in r and r['t']==s and r.get('status')!=200)
@@ -32,6 +35,10 @@ out['all']=agg(calls)
 SS=sorted([s for s in out if s!='all'], key=lambda s:int(s[1:]))
 out['all']['aider_said_sent']=sum(out[s]['aider_said_sent'] for s in SS)
 out['all']['aider_said_session_cost']=round(sum(out[s]['aider_said_session_cost'] or 0 for s in SS),4)
+out['all']['cost_with_preamble_usd']=round(sum(out[s]['cost_with_preamble_usd'] for s in SS),4)
+if all('aider_counted_session_cost' in out[s] for s in SS):
+    for k in ('aider_counted_session_cost','aider_counted_minus_preamble'): out['all'][k]=round(sum(out[s][k] for s in SS),4)
+    out['all']['counted_vs_api_max_abs_usd']=round(max(abs(out[s]['aider_counted_session_cost']-out[s]['cost_with_preamble_usd']) for s in SS),4)
 res=[json.loads(l) for l in open(os.path.join(D,'results.jsonl')) if l.strip()]
 out['results']=[{k:r.get(k) for k in ('task','tasks','tasks_passed','tests_passed','tests_failed','harness_wall_s','test_files_modified','git_commits','trace_id','conv')} for r in res]
 
@@ -46,9 +53,20 @@ A['sessions_with_issue_3700_error']=sum(1 for s in SS if out[s]['summarizer_fail
 hs=sorted(out[s]['hidden_share_in'] for s in SS); A['hidden_share_min']=hs[0]; A['hidden_share_max']=hs[-1]; A['hidden_share_median']=hs[len(hs)//2] if len(hs)%2 else round((hs[len(hs)//2-1]+hs[len(hs)//2])/2,4)
 gap=[(out[s]['cost_usd']-(out[s]['aider_said_session_cost'] or 0))/out[s]['cost_usd'] for s in SS]; A['said_under_share_min']=round(min(gap),4); A['said_under_share_max']=round(max(gap),4)
 A['sessions_list']=SS
+# the issue #3700 lines: at quit the last background summary is answered, litellm then fails to queue its logging, and aider
+# asks its next model the same thing. Two answered summaries with the same input end every chat that printed the error.
+ep=[]
+for s in SS:
+    cs=[c for c in calls if c['t']==s]
+    if len(cs)>=2 and cs[-1]['kind']==cs[-2]['kind']=='summary' and cs[-1]['in_tok']==cs[-2]['in_tok']: ep.append(cs[-2:])
+A['exit_summary_pairs']=len(ep); A['exit_summary_pairs_cost_usd']=round(sum(((c['in_tok']-OVH)*PIN+c['out_tok']*POUT)/1e6 for p in ep for c in p),4)
 lat=collections.defaultdict(list)
 for c in calls: lat[c['kind']].append(c['s'])
 A['latency_by_kind']={k:dict(n=len(v), median_s=round(sorted(v)[len(v)//2] if len(v)%2 else (sorted(v)[len(v)//2-1]+sorted(v)[len(v)//2])/2,2), p95_s=round(sorted(v)[max(0,int(0.95*len(v))-1)],2), total_s=round(sum(v),1)) for k,v in lat.items()}
 A['first_call_s1']=dict(aider_printed='8.0k', span_in_tok=calls[0]['in_tok'], span_in_tok_minus_preamble=calls[0]['in_tok']-OVH) if calls[0]['t']=='s1' else None
 A['preamble_tokens_subtracted_per_call']=OVH; A['price_in_per_m']=PIN; A['price_out_per_m']=POUT
+_s1=[x.strip() for x in open(os.path.join(D,'s1.out'),errors='replace').read().splitlines()]
+_ti=[i for i,x in enumerate(_s1) if x.startswith('Tokens:')][-1:]
+_tl=[_s1[i]+('\n'+_s1[i+1] if i+1<len(_s1) and _s1[i+1].endswith('summary calls)') else '') for i in _ti]
+out['last_lines']='\n'.join(_tl+[x[x.index('Session cost counting'):] for x in _s1 if 'Session cost counting every call' in x][-1:])  # the end of chat 1, as aider printed it
 print(json.dumps(out,indent=1))

@@ -130,7 +130,7 @@ async def events(request):
 
 async def health(request):
     a = STATE["active"]
-    return JSONResponse({"ok": True, "live": a is None, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
+    return JSONResponse({"ok": True, "live": a is None, "model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.

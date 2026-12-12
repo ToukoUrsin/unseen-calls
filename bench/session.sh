@@ -15,9 +15,9 @@ done
 mv turns.txt ../turns-$S.txt
 git add -A; git commit -qm "exercises" || echo COMMIT_FAILED
 for t in "$@"; do cp $t/${t//-/_}_test.py /tmp/orig_${S}_$t; done
-BASE=http://127.0.0.1:18977/r/aider-haiku/$S/v1
+LANE=${LANE:-aider-haiku}; BASE=http://127.0.0.1:${RELAY_PORT:-18977}/r/$LANE/$S/v1
 t0=$(date +%s)
-OPENROUTER_API_BASE=$BASE OPENROUTER_API_KEY=dummy timeout 5400 aider --model openrouter/anthropic/claude-haiku-4.5 \
+OPENROUTER_API_BASE=$BASE OPENROUTER_API_KEY=dummy timeout 5400 ${AIDER:-aider} --model openrouter/anthropic/claude-haiku-4.5 \
   --yes-always --no-check-update --analytics-disable --no-pretty --no-fancy-input --no-show-model-warnings < ../turns-$S.txt > $ROOT/logs/$S.out 2>&1
 rc=$?; t1=$(date +%s)
 np=0; nf=0; pt=0; mod=0
@@ -30,6 +30,6 @@ for t in "$@"; do s=${t//-/_}
 done
 self=$(grep -hoE 'Tokens: [0-9.]+k? sent, [0-9.]+k? received' $ROOT/logs/$S.out | tr '\n' '|')
 commits=$(git rev-list --count HEAD)
-curl -s -X POST localhost:18977/end/aider-haiku/$S -d "{\"passed\":$([ $pt = $# ] && echo true || echo false),\"tasks\":$#,\"tasks_passed\":$pt,\"tests_passed\":$np,\"tests_failed\":$nf,\"exit_code\":$rc,\"harness_wall_s\":$((t1-t0)),\"test_files_modified\":$mod,\"git_commits\":$commits,\"task\":\"$*\",\"self_report\":\"$self\"}" >> $ROOT/out/results.jsonl
+curl -s -X POST localhost:${RELAY_PORT:-18977}/end/$LANE/$S -d "{\"passed\":$([ $pt = $# ] && echo true || echo false),\"tasks\":$#,\"tasks_passed\":$pt,\"tests_passed\":$np,\"tests_failed\":$nf,\"exit_code\":$rc,\"harness_wall_s\":$((t1-t0)),\"test_files_modified\":$mod,\"git_commits\":$commits,\"task\":\"$*\",\"self_report\":\"$self\"}" >> $ROOT/out/results.jsonl
 echo >> $ROOT/out/results.jsonl
 echo "== $S rc=$rc wall=$((t1-t0)) tasks_passed=$pt/$# commits=$commits"

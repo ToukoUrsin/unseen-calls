@@ -1,6 +1,6 @@
 "use strict";
 const LANE = {
-  "bare": ["Bare model", "one request, no agent"],
+  "bare": ["Bare model", "no agent, the exercise sent straight to the model"],
   "aider": ["aider", "as installed"],
   "aider-fix": ["aider, fixed", "context size set, URL fetch off"],
   "opencode": ["opencode", "as installed"],
@@ -40,22 +40,27 @@ async function boot() {
   $("go").addEventListener("click", goLive);
   $("go-msg").addEventListener("click", e => { const a = e.target.closest("a.pick"); if (!a) return; e.preventDefault(); s.value = a.dataset.t; s.dispatchEvent(new Event("change")); $("go").focus(); });
   draw(true); summary(); liveButton();
-  fetch("healthz").then(x => x.json()).then(h => { if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
+  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; liveButton(); } if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
   document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
   fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
     if (!h) return; const a = h.all, p = $("haiku");
     p.innerHTML = "On Claude Haiku 4.5, a model aider knows, " + a.sessions + " aider chats still sent " + Math.round(100 * a.hidden_share_in) +
       "% of their input in calls you never see. aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>; the API counted <b>$" + a.cost_usd.toFixed(2) + "</b>.";
     p.hidden = false; haiku(h);
+    return fetch("data/sessions_haiku_fixed.json").then(x => x.ok ? x.json() : null).then(f => {
+      if (!f || f.all.aider_counted_minus_preamble == null) return; const x = f.all;
+      p.innerHTML += " With <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">a small wrapper</a> on the same chats, aider said <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and the API counted <b>$" + x.cost_usd.toFixed(2) + "</b>.";
+    });
   }).catch(() => {});
 }
 
+let LIVE_MODEL = "";
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && LV.task === cur) { m.textContent = "Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."; b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + (LIVE_MODEL || "a hosted model") + " (the recorded runs used Nemotron). Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -263,7 +268,7 @@ function haiku(h) {
   const hh = $("hk-h"); if (hh) hh.textContent = ss.length + " ordinary aider chats on Claude Haiku 4.5";
   const n = x => x.by_kind; let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>Share of tokens in hidden calls</th><th>aider showed</th><th>The API counted</th></tr></thead><tbody>";
   for (const [name, x] of r) t += "<tr><td>" + name + "</td><td>" + x.calls + "</td><td class=\"red\">" + n(x).commit_message.n + "</td><td class=\"red\">" + n(x).summary.n + "</td><td class=\"red\">" + Math.round(100 * x.hidden_share_in) + "%</td><td>$" + x.aider_said_session_cost.toFixed(2) + "</td><td><b>$" + x.cost_usd.toFixed(2) + "</b></td></tr>";
-  t += "</tbody></table></div><p class=\"sum-note\">Stock aider, git on, eight tasks from aider's benchmark per chat. In every chat aider showed less than the API counted" + (h.all.said_under_share_min != null ? ", by " + Math.round(100 * h.all.said_under_share_min) + "% to " + Math.round(100 * h.all.said_under_share_max) + "%" : "") + ". Each chat ended with aider's own error: \"summarizer unexpectedly failed for all models\". Token prices: Haiku 4.5 list price, $" + h.all.price_in_per_m + " in and $" + h.all.price_out_per_m + " out per million.</p>";
+  t += "</tbody></table></div><p class=\"sum-note\">Stock aider, git on, eight tasks from aider's benchmark per chat. In every chat aider showed less than the API counted" + (h.all.said_under_share_min != null ? ", by " + Math.round(100 * h.all.said_under_share_min) + "% to " + Math.round(100 * h.all.said_under_share_max) + "%" : "") + ". Each chat ended with aider's own error, \"summarizer unexpectedly failed for all models\": in the trace, the same summary answered twice and thrown away. Token prices: Haiku 4.5 list price, $" + h.all.price_in_per_m + " in and $" + h.all.price_out_per_m + " out per million.</p>";
   box.innerHTML = t; box.parentElement.hidden = false;
 }
 

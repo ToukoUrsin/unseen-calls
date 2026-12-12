@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Twelve stock aider chats (three at a time) through the relay (start bench/relay_up.sh first). Needs aider, git, pytest and /tmp/pg (Aider polyglot benchmark).
+# The same chats with the counting fix: LANE=aider-haiku-fix AIDER="python fix/aider_counted.py" ./bench/study.sh (relay with SENTRY_ENV=sessions-haiku-fix).
 cd "$(dirname "$0")"; export ROOT=${ROOT:-$PWD/sess}; mkdir -p $ROOT/out $ROOT/logs
 ./session.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose > $ROOT/logs/s1.sh.out 2>&1 &
 sleep 20; ./session.sh s2 book-store connect dominoes forth go-counting grade-school hangman proverb > $ROOT/logs/s2.sh.out 2>&1 &
