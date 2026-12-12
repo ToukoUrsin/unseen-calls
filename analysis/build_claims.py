@@ -1,0 +1,78 @@
+"""Builds web/static/claims.html: every number in the DEV post, how it is computed, and a link to the spans it comes from.
+Reads only the data files the live page serves. python3 analysis/build_claims.py"""
+import json, statistics, html
+from pathlib import Path
+D = Path(__file__).resolve().parent.parent / "web" / "static" / "data"
+N = json.loads((D / "numbers.json").read_text()); RJ = json.loads((D / "runs.json").read_text())
+SH = json.loads((D / "sessions_haiku.json").read_text()); SF = json.loads((D / "sessions_haiku_fixed.json").read_text())
+SO = json.loads((D / "sessions_openai.json").read_text())
+L, P, runs = N["lanes"], N["paired"], N["runs"]
+f = lambda x: f"{x:,.0f}"
+d2 = lambda x: "$" + f"{x:.2f}"
+d4 = lambda x: "$" + f"{x:.4f}"
+h = lambda s: html.escape(str(s))
+T = lambda tid, label=None: f"<a href='trace/{tid}'>{h(label or 'spans')}</a>" if tid else ""
+out = []
+def sec(title, body): out.append(f"<section><h2>{h(title)}</h2>{body}</section>")
+def table(head, rows):
+    return ("<div class=tbl-wrap><table><thead><tr>" + "".join(f"<th>{h(x)}</th>" for x in head) + "</tr></thead><tbody>" +
+            "".join("<tr>" + "".join(f"<td>{c}</td>" for c in r) + "</tr>" for r in rows) + "</tbody></table></div>")
+yn = lambda r: "yes" if r["passed"] else "no"
+# 1. the headline run
+gc = {(r["harness"], r.get("rep") or 1): r for r in runs if r["task"] == "go-counting"}
+b, a1, a2, fx = gc[("bare", 1)], gc[("aider", 1)], gc.get(("aider", 2)), gc[("aider-fix", 1)]
+rows = [["bare model", f(b["in_tok"]), f(b["hidden_in_tok"]), b["calls"], yn(b), T(b["trace_id"])],
+        ["aider as installed", f(a1["in_tok"]), f(a1["hidden_in_tok"]), a1["calls"], yn(a1), T(a1["trace_id"])]]
+if a2: rows.append(["aider as installed, second run", f(a2["in_tok"]), f(a2["hidden_in_tok"]), a2["calls"], yn(a2), T(a2["trace_id"])])
+rows.append(["aider, two settings changed", f(fx["in_tok"]), f(fx["hidden_in_tok"]), fx["calls"], yn(fx), T(fx["trace_id"])])
+sec("One exercise: go-counting", "<p>Input tokens are the sum of <code>gen_ai.usage.input_tokens</code> over the run's model call spans. Hidden means a call aider makes on its own and never shows (here, chat summaries).</p>" +
+    table(["Run", "Input tokens", "In hidden calls", "Model calls", "Tests passed", "Sentry"], rows))
+# 2. medians and the hidden share
+lr = [[k, L[k]["runs"], L[k]["solved"], f(L[k]["median_input_tokens_per_run"]), f(L[k]["input_tokens"]), f(L[k]["hidden_input_tokens"])] for k in ("bare", "aider", "aider-fix", "opencode", "goose")]
+a = L["aider"]
+sec("All 181 runs", f"<p>Median input tokens per run, by agent. aider as installed ran {a['runs']} times: every task once, some a second time. aider's hidden share is {f(a['hidden_input_tokens'])} / {f(a['input_tokens'])} = <b>{100 * a['hidden_share_of_input']:.1f}%</b>.</p>" +
+    table(["Agent", "Runs", "Runs where tests passed", "Median input tokens", "All input tokens", "In hidden calls"], lr))
+# 3. the fix, paired on the same tasks
+pa = {}
+for r in runs:
+    if r["harness"] in ("aider", "aider-fix") and (r.get("rep") or 1) == 1: pa.setdefault(r["task"], {})[r["harness"]] = r
+pairs = sorted((t, v) for t, v in pa.items() if len(v) == 2)
+q = P["aider_minus_aider_fix_input_tokens"]
+ms, mf = statistics.median(v["aider"]["in_tok"] for _, v in pairs), statistics.median(v["aider-fix"]["in_tok"] for _, v in pairs)
+sa, sf = sum(v["aider"]["passed"] for _, v in pairs), sum(v["aider-fix"]["passed"] for _, v in pairs)
+fr = [[h(t), f(v["aider"]["in_tok"]) + " " + T(v["aider"]["trace_id"]), yn(v["aider"]), f(v["aider-fix"]["in_tok"]) + " " + T(v["aider-fix"]["trace_id"]), yn(v["aider-fix"]), f(v["aider"]["in_tok"] - v["aider-fix"]["in_tok"])] for t, v in pairs]
+sec("The two-settings fix, task by task", f"<p>The same {len(pairs)} tasks, first run of each. Median input tokens: <b>{f(ms)}</b> as installed, <b>{f(mf)}</b> with the two settings. Tests passed on {sa} tasks before and {sf} after. Mean per-task saving {f(q['mean_diff'])} tokens, 95% CI {f(q['ci95'][0])} to {f(q['ci95'][1])} (bootstrap over tasks, analysis/analyse.py).</p>" +
+    table(["Task", "As installed", "Passed", "Two settings changed", "Passed", "Saved"], fr))
+# 4. broken tool calls
+g, o = L["goose"], L["opencode"]
+gr, unk_runs = [], 0
+for t, hs in sorted(RJ["runs"].items()):
+    run = hs.get("goose")
+    if not run: continue
+    tl = run.get("tools", []); u = sum(1 for x in tl if x.get("kind") == "unknown_tool"); unk_runs += u > 0
+    gr.append([h(t), len(tl), sum(1 for x in tl if x.get("err")), u, h(", ".join(sorted({x["tool"] for x in tl if x.get("kind") == "unknown_tool"}))), T(run["result"].get("trace_id"))])
+titles = sum(1 for hs in RJ["runs"].values() if hs.get("opencode") and any(c.get("kind") == "title" for c in hs["opencode"]["calls"]))
+ocn = sum(1 for hs in RJ["runs"].values() if hs.get("opencode"))
+sec("Broken tool calls", f"<p>goose: {g['tool_calls']} tool calls, {g['tool_errors']} failed: {g['tool_error_kinds'].get('unknown_tool', 0)} asked for a tool goose did not offer, {g['tool_error_kinds'].get('command_crashed', 0)} commands crashed. {unk_runs} of {len(gr)} goose runs had at least one. opencode: {o['tool_calls']} tool calls, {o['tool_errors']} failed, and a hidden title call in {titles} of {ocn} runs.</p>" +
+    table(["Task", "goose tool calls", "Failed", "Unknown tool", "Asked for", "Sentry"], gr))
+# 5. Haiku chats
+A, F_ = SH["all"], SF["all"]
+tr = {r["task"]: r.get("trace_id") for r in SH["results"]}; trf = {r["task"]: r.get("trace_id") for r in SF["results"]}
+ks = sorted((k for k in SH if k.startswith("s") and k[1:].isdigit()), key=lambda k: int(k[1:]))
+hn = lambda x: x["by_kind"].get("commit_message", {}).get("n", 0) + x["by_kind"].get("summary", {}).get("n", 0)
+hr = [[k[1:], SH[k]["calls"], hn(SH[k]), d2(SH[k]["aider_said_session_cost"]), d4(SH[k]["cost_usd"]), d4(SH[k]["hidden_cost_usd"]), T(tr.get(k))] for k in ks]
+sec("12 aider chats on Claude Haiku 4.5", f"<p><b>aider said</b> is the last <code>Cost: ... session</code> line aider printed in that chat, for example <code>{h(SH.get('last_lines', ''))}</code>. <b>The API counted</b> is the usage on every span at Haiku's list price, {d2(A['price_in_per_m'])} per million input tokens and {d2(A['price_out_per_m'])} per million output, with the gateway's fixed {A['preamble_tokens_subtracted_per_call']}-token preamble taken out of every call.</p>"
+    f"<p>Totals: aider said <b>{d2(A['aider_said_session_cost'])}</b>, the API counted <b>{d2(A['cost_usd'])}</b>, a gap of {d2(A['said_cost_gap_usd'])}. Of that, {d2(A['hidden_cost_usd'])} is the {A['hidden_calls']} hidden calls ({A['by_kind']['commit_message']['n']} commit messages, {A['by_kind']['summary']['n']} summaries), which aider never adds to its total. The other {d2(A['undercount_visible_usd'])} is aider's count of the calls it does show coming out low: the API counted {d2(A['visible_cost_usd'])} for those.</p>" +
+    table(["Chat", "Model calls", "Hidden calls", "aider said", "The API counted", "Hidden calls cost", "Sentry"], hr))
+fr2 = [[k[1:], d2(SF[k]["aider_said_session_cost"]), d4(SF[k]["aider_counted_minus_preamble"]), d4(SF[k]["cost_usd"]), d4(abs(SF[k]["aider_counted_minus_preamble"] - SF[k]["cost_usd"])), T(trf.get(k))] for k in ks if k in SF]
+sec("The same 12 chats through the wrapper", f"<p>fix/aider_counted.py prints one more line when aider quits: <code>Session cost counting every call</code>. aider's running line comes after each answer, before that answer's commit message and any summary, so it trails the final total. Final totals: the wrapper said <b>{d2(F_['aider_counted_minus_preamble'])}</b>, the API counted <b>{d2(F_['cost_usd'])}</b>; the largest difference in one chat was {d4(F_['counted_vs_api_max_abs_usd'])}. The same preamble is taken out of both.</p>" +
+    table(["Chat", "aider's running line", "Wrapper's total at quit", "The API counted", "Difference", "Sentry"], fr2))
+O = SO["all"]
+sec("Without the gateway: gpt-4.1-mini straight to api.openai.com", f"<p>The same task lists with nothing in between: {O.get('hidden_calls')} of {O.get('calls')} calls were hidden. aider's total said {d2(O.get('aider_said_session_cost', 0))}; the usage OpenAI returned came to {d2(O.get('cost_usd', 0))} at list price, {d2(O.get('billed_usd', 0))} after OpenAI's cached-input discount.</p>")
+page = ("<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Where each number comes from · Unseen calls</title>"
+        "<link rel=stylesheet href='style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}section{margin:2.2rem 0}h2{font-size:1.2rem}td{vertical-align:top}</style>"
+        "<main><p><a href='./'>Unseen calls</a></p><h1>Where each number in the post comes from</h1>"
+        "<p>Built by analysis/build_claims.py from the same data files this site serves (data/numbers.json, data/runs.json, data/sessions_*.json), which the scripts in analysis/ export from the spans in Sentry. Each Sentry link opens the spans stored for that run, no login needed.</p>"
+        + "".join(out) + "</main>")
+(Path(__file__).resolve().parent.parent / "web" / "static" / "claims.html").write_text(page)
+print(len(page), "bytes", f"pairs={len(pairs)} ms={ms} mf={mf} sa={sa} sf={sf} unk_runs={unk_runs}/{len(gr)} titles={titles}/{ocn}")

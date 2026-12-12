@@ -24,9 +24,11 @@ A proxy that traces every model call a coding agent makes into Sentry Agent Trac
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
+Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fly.dev/claims.html (built by `analysis/build_claims.py` from the data files the site serves).
+
 ## What it found
 
-- **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, {N['n_runs']} runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with {f(GC['bare']['in_tok'])} input tokens; aider as installed sent {f(GC['aider']['in_tok'])}. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries. Two settings bring the median to {f(fx['median_input_tokens_per_run'])}. Details under "Same proxy, three agents, an open-weight model".
+- **Open-weight model, three open-source agents.** aider, opencode, goose and the bare model on the same Exercism exercises, {N['n_runs']} runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with {f(GC['bare']['in_tok'])} input tokens; aider as installed sent {f(GC['aider']['in_tok'])}. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries. On the same {N['fix_totals']['n_tasks']} tasks two settings bring the median from {f(N['fix_totals']['median_input'][0])} to {f(N['fix_totals']['median_input'][1])}. Details under "Same proxy, three agents, an open-weight model".
 - **On a model aider knows, the hidden calls cost money.** Claude Haiku 4.5, twelve chats: aider said ${SH['aider_said_session_cost']:.2f}, the API's usage came to ${SH['cost_usd']:.2f}. `fix/aider_counted.py` makes aider's own total match. Details below.
 
 ## The dollars: aider on Claude Haiku
