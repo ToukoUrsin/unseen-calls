@@ -45,17 +45,17 @@ async function boot() {
   fetch("data/numbers.json").then(x => x.ok ? x.json() : null).then(n => {
     const g = {}; for (const r of (n && n.runs) || []) if (r.task.endsWith("go-counting") && (r.rep || 1) === 1) g[r.harness] = r;
     if (!g.aider || !g.bare) return; const p = $("head");
-    p.innerHTML = "On one exercise, go-counting, the bare model passed with <b>" + fmtN(g.bare.in_tok) + "</b> input tokens. aider sent <b>" + fmtN(g.aider.in_tok) + "</b>, " +
+    p.innerHTML = "On a model aider doesn't know, it's tokens. On one exercise, go-counting, the bare model passed with <b>" + fmtN(g.bare.in_tok) + "</b> input tokens. aider sent <b>" + fmtN(g.aider.in_tok) + "</b>, " +
       (g.aider.hidden_in_tok / g.aider.in_tok > 0.45 && g.aider.hidden_in_tok / g.aider.in_tok < 0.55 ? "half" : Math.round(100 * g.aider.hidden_in_tok / g.aider.in_tok) + "%") + " of it in summaries it never showed you. <a href=\"trace/" + g.aider.trace_id + "\">See its spans</a>.";
     p.hidden = false;
   }).catch(() => {});
   fetch("data/sessions_haiku.json").then(x => x.ok ? x.json() : null).then(h => {
     if (!h) return; const a = h.all, p = $("haiku");
-    p.innerHTML = "On Claude Haiku 4.5, a model aider knows, the same kind of calls cost money: aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>, the API counted <b>$" + a.cost_usd.toFixed(2) + "</b> over " + a.sessions + " chats.";
+    p.innerHTML = "Over " + a.sessions + " ordinary aider chats on Claude Haiku 4.5, aider showed <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>. The API counted <b>$" + a.cost_usd.toFixed(2) + "</b>: the difference is calls aider made and never showed you.";
     p.hidden = false; haiku(h); checks(h);
     return fetch("data/sessions_haiku_fixed.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.aider_counted_minus_preamble == null) return; const x = f.all;
-      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> makes them match: <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and <b>$" + x.cost_usd.toFixed(2) + "</b>.";
+      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> makes them match on a rerun of the same task lists: <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and <b>$" + x.cost_usd.toFixed(2) + "</b>.";
     });
   }).catch(() => {});
 }
