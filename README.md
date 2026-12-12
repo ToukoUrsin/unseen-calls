@@ -78,7 +78,7 @@ Median time per run: bare 4.9 min · aider 8.1 min · aider, two settings 5.1 mi
 
 ## Real or synthetic
 
-All runs are real. The Haiku chats are stock aider through an OpenAI-compatible gateway I run, token counts from the API's usage field. The benchmark runs are unmodified aider, opencode and goose from their official installers, on 181 runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button uses a different hosted model so visitors are not stuck behind the free endpoint's rate limits.
+All runs are real. The Haiku chats are stock aider through an OpenAI-compatible gateway I run, token counts from the API's usage field. The benchmark runs are unmodified aider, opencode and goose from their official installers, on 181 runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint, so a run can take a few minutes when it is busy.
 
 ## Limits
 

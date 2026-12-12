@@ -10,6 +10,6 @@ RUN git clone -q https://github.com/Aider-AI/polyglot-benchmark /tmp/pg && cd /t
 WORKDIR /app
 COPY relay/relay.py relay/toolerr.py bench/bare.py web/server.py ./
 COPY web/static ./static
-ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=gpt-6-luna LIVE_MODEL=gpt-6-luna SENTRY_ENV=live PORT=8080
+ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_TIMEOUT=480 SENTRY_ENV=live PORT=8080
 EXPOSE 8080
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8080", "--log-level", "warning"]

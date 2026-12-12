@@ -66,8 +66,8 @@ function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
-  else if (LV && LV.done && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "a hosted model") + " (the recorded runs used Nemotron). These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + (LIVE_MODEL || "a hosted model") + " (the recorded runs used Nemotron). Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
+  else if (LV && LV.done && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (LV.model || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + (LIVE_MODEL || "Nemotron") + ", the model of the recorded runs, through NVIDIA's free API. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -126,7 +126,7 @@ function drawLive() {
   if (!LV || LV.task !== cur) return;
   const el2 = LV.tstart ? Date.now() / 1000 - LV.tstart : (performance.now() - LV.started) / 1000;
   const m = $("go-msg");
-  if (!LV.done) m.textContent = (LV.note ? LV.note + " " : "") + "Live: " + Math.round(el2) + " s on " + (LV.model || "a hosted model") + ". Every bar below is a real call landing now.";
+  if (!LV.done) m.textContent = (LV.note ? LV.note + " " : "") + "Live: " + Math.round(el2) + " s on " + (LV.model || "Nemotron") + ". Every bar below is a real call landing now.";
   renderSheet($("sheet"), $("notes"), LV.runs, LV.lanes, {animate: false, src: "live", tmin: LV.done ? 1 : Math.max(20, el2 * 1.1)});
   if (sel && sel.src === "live") detail();
 }

@@ -19,7 +19,7 @@ import relay
 HERE = Path(__file__).parent
 EX = Path(os.environ.get("EXERCISES", HERE / "exercises"))
 PORT = int(os.environ.get("PORT", "8080"))
-MODEL = os.environ.get("LIVE_MODEL", "gpt-6-luna")
+MODEL = os.environ.get("LIVE_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
 # aider gets a model name it has no metadata for, the same situation as the recorded runs on Nemotron (the relay maps
 # every name to MODEL). With a name it knows, aider sizes its chat history to the model and the hidden summaries never fire.
 AIDER_MODEL_NAME = os.environ.get("AIDER_MODEL_NAME", "unseen-live")
