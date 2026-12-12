@@ -50,6 +50,10 @@ async function boot() {
     return fetch("data/sessions_haiku_fixed.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.aider_counted_minus_preamble == null) return; const x = f.all;
       p.innerHTML += " With <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">a small wrapper</a> on the same chats, aider said <b>$" + x.aider_counted_minus_preamble.toFixed(2) + "</b> and the API counted <b>$" + x.cost_usd.toFixed(2) + "</b>.";
+      return fetch("data/sessions_openai.json").then(x => x.ok ? x.json() : null).then(o => {
+        if (!o) return; const y = o.all;
+        p.innerHTML += " Not my setup either: on gpt-4.1-mini straight to OpenAI's API, " + y.hidden_calls + " of " + y.calls + " calls were hidden, and none were in aider's total.";
+      });
     });
   }).catch(() => {});
 }
@@ -199,7 +203,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Test cases passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
-    if (res.trace_id) h += "<div><span>Sentry's record</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"api/trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
+    if (res.trace_id) h += "<div><span>Sentry's record</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
     dl.innerHTML = h; row.appendChild(dl);
   }
   // shared hatch pattern
@@ -258,7 +262,7 @@ async function spans(tid, lane, tries = 0) {
     return "<tr" + (hidden ? " class=\"red\"" : "") + "><td>" + esc(s["span.op"] || "") + "</td><td>" + esc(s["span.description"] || "") + "</td><td>" + (s["gen_ai.usage.input_tokens"] != null ? fmt(s["gen_ai.usage.input_tokens"]) : "") +
       "</td><td>" + (s["gen_ai.usage.output_tokens"] != null ? fmt(s["gen_ai.usage.output_tokens"]) : "") + "</td><td>" + esc(s["span.status"] || "") + "</td></tr>"; }).join("");
   box.innerHTML = H + "<div class=\"tbl-wrap spans-t\"><table><thead><tr><th>op</th><th>name</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + rows +
-    "</tbody></table></div><p class=\"cap\">Read live from Sentry's API (" + esc(j.source) + ", trace " + esc(tid) + "). <a href=\"api/trace/" + esc(tid) + "\" target=\"_blank\" rel=\"noopener\">Raw JSON ↗</a></p>";
+    "</tbody></table></div><p class=\"cap\">Read live from Sentry's API (" + esc(j.source) + ", trace " + esc(tid) + "). <a href=\"trace/" + esc(tid) + "\" target=\"_blank\" rel=\"noopener\">Open as a page ↗</a></p>";
 }
 
 function haiku(h) {
@@ -266,8 +270,9 @@ function haiku(h) {
   const ss = h.all.sessions_list || ["s1", "s2", "s3"];
   const r = ss.map((k, i) => [String(i + 1), h[k]]).concat([["All " + ss.length, h.all]]);
   const hh = $("hk-h"); if (hh) hh.textContent = ss.length + " ordinary aider chats on Claude Haiku 4.5";
-  const n = x => x.by_kind; let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>Share of tokens in hidden calls</th><th>aider showed</th><th>The API counted</th></tr></thead><tbody>";
-  for (const [name, x] of r) t += "<tr><td>" + name + "</td><td>" + x.calls + "</td><td class=\"red\">" + n(x).commit_message.n + "</td><td class=\"red\">" + n(x).summary.n + "</td><td class=\"red\">" + Math.round(100 * x.hidden_share_in) + "%</td><td>$" + x.aider_said_session_cost.toFixed(2) + "</td><td><b>$" + x.cost_usd.toFixed(2) + "</b></td></tr>";
+  const tr = {}; (h.results || []).forEach(z => { const i = ss.indexOf(z.task); if (i >= 0 && z.trace_id) tr[String(i + 1)] = z.trace_id; });
+  const n = x => x.by_kind; let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>Share of tokens in hidden calls</th><th>aider showed</th><th>The API counted</th><th>Sentry</th></tr></thead><tbody>";
+  for (const [name, x] of r) t += "<tr><td>" + name + "</td><td>" + x.calls + "</td><td class=\"red\">" + n(x).commit_message.n + "</td><td class=\"red\">" + n(x).summary.n + "</td><td class=\"red\">" + Math.round(100 * x.hidden_share_in) + "%</td><td>$" + x.aider_said_session_cost.toFixed(2) + "</td><td><b>$" + x.cost_usd.toFixed(2) + "</b></td><td>" + (tr[name] ? "<a href=\"trace/" + esc(tr[name]) + "\">spans</a>" : "") + "</td></tr>";
   t += "</tbody></table></div><p class=\"sum-note\">Stock aider, git on, eight tasks from aider's benchmark per chat. In every chat aider showed less than the API counted" + (h.all.said_under_share_min != null ? ", by " + Math.round(100 * h.all.said_under_share_min) + "% to " + Math.round(100 * h.all.said_under_share_max) + "%" : "") + ". Each chat ended with aider's own error, \"summarizer unexpectedly failed for all models\": in the trace, the same summary answered twice and thrown away. Token prices: Haiku 4.5 list price, $" + h.all.price_in_per_m + " in and $" + h.all.price_out_per_m + " out per million.</p>";
   box.innerHTML = t; box.parentElement.hidden = false;
 }
@@ -280,7 +285,7 @@ function summary() {
   for (const l of order) {
     const x = L[l];
     h += "<tr><td>" + esc((LANE[l] || [l])[0]) + "</td><td>" + x.solved + " / " + x.runs + "</td><td>" + fmt(x.median_input_tokens_per_run) + "</td><td" + (x.hidden_calls ? ' class="red"' : "") + ">" + x.hidden_calls +
-      "</td><td" + (x.hidden_share_of_input > 0.005 ? ' class="red"' : "") + ">" + (100 * x.hidden_share_of_input).toFixed(1) + "%</td><td>" + x.tool_errors + "</td></tr>";
+      "</td><td" + (x.hidden_share_of_input > 0.005 ? ' class="red"' : "") + ">" + (x.hidden_share_of_input >= 0.1 ? Math.round(100 * x.hidden_share_of_input) : (100 * x.hidden_share_of_input).toFixed(1)) + "%</td><td>" + x.tool_errors + "</td></tr>";
   }
   h += "</tbody></table></div>";
   if (NUM.note) h += '<p class="sum-note">' + esc(NUM.note) + "</p>";

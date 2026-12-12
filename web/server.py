@@ -4,13 +4,13 @@ A live run starts the bare model and unmodified aider on one Exercism exercise, 
 (relay.py, same code as the benchmark). Every model call and tool call goes to Sentry and, as it lands, to the page
 over server-sent events. The relay routes only answer requests from this machine.
 """
-import asyncio, json, os, re, shutil, sys, time, uuid
+import asyncio, html, json, os, re, shutil, sys, time, uuid
 from pathlib import Path
 import httpx
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware
-from starlette.responses import JSONResponse, StreamingResponse, PlainTextResponse
+from starlette.responses import HTMLResponse, JSONResponse, StreamingResponse, PlainTextResponse
 from starlette.routing import Route, Mount
 from starlette.staticfiles import StaticFiles
 
@@ -99,7 +99,9 @@ async def pump(rid):
         if ev.get("type") == "done": return
 
 async def start(request):
-    body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    try: body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
+    except ValueError: return JSONResponse({"error": "body is not JSON"}, status_code=400)
+    if not isinstance(body, dict): return JSONResponse({"error": "body must be a JSON object"}, status_code=400)
     task = str(body.get("task", ""))
     if not (EX / task / ".docs").exists(): return JSONResponse({"error": "unknown exercise"}, status_code=400)
     day = time.strftime("%Y-%m-%d")
@@ -141,25 +143,53 @@ TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duratio
                 "tags[gen_ai.usage.output_tokens,number]", "tags[relay.call_kind]", "tags[gen_ai.tool.name]", "tags[relay.tool_error_kind]",
                 "tags[relay.upstream_429,number]"]
 
-async def trace(request):
-    tid = request.path_params["tid"]
-    if not re.fullmatch(r"[0-9a-f]{32}", tid): return JSONResponse({"error": "not a trace id"}, status_code=400)
-    if not SENTRY_READ_TOKEN: return JSONResponse({"error": "trace view not configured"}, status_code=503)
+async def get_trace(tid):
+    if not re.fullmatch(r"[0-9a-f]{32}", tid): return 400, {"error": "not a trace id"}
+    if not SENTRY_READ_TOKEN: return 503, {"error": "trace view not configured"}
     hit = TRACE_CACHE.get(tid)
-    if hit and time.time() - hit[0] < 120: return JSONResponse(hit[1])
+    if hit and time.time() - hit[0] < 120: return 200, hit[1]
     p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid}"), ("per_page", "100"),
          ("sort", "precise.start_ts")] + [("field", f) for f in TRACE_FIELDS]
     async with httpx.AsyncClient() as c:
         r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p,
                         headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
-    if r.status_code != 200: return JSONResponse({"error": "Sentry answered %d" % r.status_code}, status_code=502)
+    if r.status_code != 200: return 502, {"error": "Sentry answered %d" % r.status_code}
     clean = lambda k: k.replace("tags[", "").replace(",number]", "").replace("]", "")
     spans = [{clean(k): v for k, v in row.items() if v not in (None, "") and k in TRACE_FIELDS} for row in r.json().get("data", [])]
     out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans,
            "note": "Spans reach Sentry a minute or more after a run ends. Empty list: try again shortly." if not spans else None}
-    TRACE_CACHE[tid] = (time.time(), out)
-    return JSONResponse(out)
+    if spans: TRACE_CACHE[tid] = (time.time(), out)
+    return 200, out
 
-app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace),
+async def trace(request):
+    code, out = await get_trace(request.path_params["tid"])
+    return JSONResponse(out, status_code=code)
+
+def _h(s): return html.escape(str(s), quote=True)
+
+async def trace_page(request):
+    """The same spans as /api/trace, as a plain HTML table: readable without JavaScript or a Sentry login."""
+    tid = request.path_params["tid"]; code, j = await get_trace(tid)
+    rows, hid, tin, hin = [], 0, 0, 0
+    for s in j.get("spans") or []:
+        if s.get("span.op") == "function": continue
+        kind = s.get("relay.call_kind") or ""; it = s.get("gen_ai.usage.input_tokens"); hidden = bool(kind) and kind != "agent_step"
+        if isinstance(it, (int, float)) and s.get("span.op") == "gen_ai.chat": tin += int(it); hin += int(it) if hidden else 0
+        hid += hidden
+        rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (' class="h"' if hidden else "", _h(s.get("span.op", "")),
+            _h(s.get("span.description", "")), _h(kind.replace("_", " ")), "" if it is None else f"{int(it):,}",
+            "" if s.get("gen_ai.usage.output_tokens") is None else f"{int(s['gen_ai.usage.output_tokens']):,}", _h(s.get("span.status", ""))))
+    head = (f"<p>{hid} hidden calls (red) carried {hin:,} of {tin:,} input tokens.</p>" if rows else
+            f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
+    body = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)}</title>"
+            "<style>body{font:15px/1.45 system-ui,sans-serif;margin:24px;color:#111}table{border-collapse:collapse;width:100%;font-size:13px}"
+            "td,th{padding:5px 8px;border-bottom:1px solid #e5e5e5;text-align:left;vertical-align:top}td:nth-child(4),td:nth-child(5){text-align:right;font-variant-numeric:tabular-nums}"
+            "tr.h td{color:#c0262d}.w{overflow-x:auto}small{color:#666}</style>"
+            f"<h1 style='font-size:20px'>The spans Sentry stored for trace {_h(tid)}</h1>{head}"
+            "<div class=w><table><tr><th>op</th><th>name</th><th>call kind</th><th>tokens in</th><th>tokens out</th><th>status</th></tr>" + "".join(rows) +
+            f"</table></div><p><small>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a> · <a href='../'>Back to the page</a></small></p>")
+    return HTMLResponse(body, status_code=code if code != 200 else 200)
+
+app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/trace/{tid}", trace_page),
                         *relay.app.routes, Mount("/", StaticFiles(directory=HERE / "static", html=True))],
                 middleware=[Middleware(LocalOnly)])
