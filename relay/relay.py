@@ -30,7 +30,7 @@ FALLBACK_MODEL = os.environ.get("FALLBACK_MODEL")
 PRIMARY_WAIT = float(os.environ.get("PRIMARY_WAIT", "30"))
 PRIMARY_COOLDOWN = float(os.environ.get("PRIMARY_COOLDOWN", "900"))
 PRIMARY_DOWN_UNTIL = 0.0
-CALL_WAIT = float(os.environ.get("CALL_WAIT", "150"))   # a call to the run's model with no answer in this long is retried
+CALL_WAIT = float(os.environ.get("CALL_WAIT", "420"))   # a call to the run's model with no answer in this long is retried
 RUN_MODEL = {}   # live run id -> the model every call of that run uses
 async def pick_run_model(rid):
     """Probe the forced model once (short request) unless it is cooling down; pin the run to whichever answers."""
