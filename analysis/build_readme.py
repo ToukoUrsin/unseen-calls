@@ -54,6 +54,8 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
     SENTRY_DSN=... python sentry_aider.py --model anthropic/claude-haiku-4-5-20251001 [aider args]
     SENTRY_DSN=... python sentry_aider.py --count-every-call ...      # also loads fix/aider_counted.py
 
+Check the numbers without a Sentry login: `python3 analysis/check_claims.py` recomputes them from `runs/sentry-aider-haiku*/spans.jsonl` (every model-call span Sentry recorded for these chats, exported by `analysis/export_spans.py`) and the chats' terminal logs next to them, and exits non-zero if any published number differs.
+
 Reproduce the study: `bench/study_sentry.sh` (twelve chats, three at a time; env in `bench/session_sentry.sh`), then `python3 analysis/sessions_sentry.py ENV LOGS_DIR web/static/data/sessions_sentry.json` reads every number back from Sentry's API. The chats ran through a gateway that adds a fixed 91-token preamble per call (${SS['preamble_usd']:.2f} over all {SS['calls']:.0f} calls); Sentry's costs are its estimate at Haiku's list price, not an invoice.
 
 {FIXSEC}## Earlier: the same twelve task lists through the tracing proxy
