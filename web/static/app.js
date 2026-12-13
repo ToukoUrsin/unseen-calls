@@ -103,7 +103,7 @@ function livePayoff() {
   const hid = r.calls.filter(c => c.hidden), hidTok = hid.reduce((s, c) => s + (c.inp || 0), 0);
   const traced = r.result.in_tok || r.calls.reduce((s, c) => s + (c.inp || 0), 0), said = r.result.self_sent;
   if (!hid.length) return "This time aider made no hidden call. ";
-  return (said ? "aider told you " + kfmt(said) + " tokens sent. Sentry saw " + kfmt(traced) + ". " : "Sentry saw " + kfmt(traced) + " tokens from aider. ") +
+  return (said ? "aider told you " + kfmt(said) + " tokens sent. The tracing proxy counted " + kfmt(traced) + ". " : "The tracing proxy counted " + kfmt(traced) + " tokens from aider. ") +
     fmtN(hidTok) + " of them went to " + (hid.length === 1 ? "one call" : hid.length + " calls") + " aider never showed you (" + [...new Set(hid.map(c => KIND[c.kind] || c.kind))].join(", ") + "). ";
 }
 

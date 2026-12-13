@@ -154,7 +154,7 @@ TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duratio
                 "tags[relay.upstream_429,number]", "tags[aider.call_kind]", "tags[gen_ai.cost.total_tokens,number]"]
 
 async def get_trace(tid):
-    if not re.fullmatch(r"[0-9a-f]{32}", tid): return 400, {"error": "not a trace id"}
+    if not re.fullmatch(r"[0-9a-f]{32}", tid): return 404, {"error": "not a trace id"}
     snap = SNAP_DIR / f"{tid}.json"
     if not SENTRY_READ_TOKEN:
         return (200, json.loads(snap.read_text())) if snap.exists() else (503, {"error": "trace view not configured"})
@@ -202,7 +202,7 @@ async def inside(request):
         async with httpx.AsyncClient() as c:
             re_ = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=pe, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
         if re_.status_code == 200: errors = [{"title": e.get("title"), "count": e.get("count()")} for e in re_.json().get("data", [])]
-    return JSONResponse({"run": rid, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
+    return JSONResponse({"run": rid, "pending": not kinds, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
                          "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"})
 
 async def trace(request):
