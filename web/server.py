@@ -45,7 +45,7 @@ def prompt_for(d, name):
     return txt + f"\nImplement the solution in {s}.py so that the tests in {s}_test.py pass. Do not change the test file. Use only the Python standard library.\n"
 
 async def run_lane(rid, lane, task):
-    s = task.replace("-", "_"); w = Path(f"/tmp/live/{rid}/{lane}"); shutil.copytree(EX / task, w)
+    s = task.replace("-", "_"); w = Path(f"/tmp/live/{rid}/{lane}"); shutil.copytree(EX / task, w, ignore=shutil.ignore_patterns(".meta"))   # no reference solution in the workspace
     (w / ".prompt.txt").write_text(prompt_for(w, task))
     base = f"http://127.0.0.1:{PORT}/r/{lane}/{rid}/v1"
     env = dict(os.environ, HOME=str(w.parent / ("home-" + lane)), OPENAI_API_KEY="local", PYTHONUNBUFFERED="1")
