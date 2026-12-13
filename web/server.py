@@ -2,7 +2,9 @@
 
 A live run starts the bare model and unmodified aider on one Exercism exercise, both pointed at the tracing relay
 (relay.py, same code as the benchmark). Every model call and tool call goes to Sentry and, as it lands, to the page
-over server-sent events. The relay routes only answer requests from this machine.
+over server-sent events. aider itself runs under sentry_aider.py, so Sentry's LiteLLM integration also records every call
+from inside aider, labelled by the part of aider that made it (/api/inside/<run>). The relay routes only answer requests
+from this machine.
 """
 import asyncio, html, json, os, re, shutil, sys, time, uuid
 from pathlib import Path
@@ -23,6 +25,7 @@ MODEL = os.environ.get("LIVE_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
 # aider gets a model name it has no metadata for, the same situation as the recorded runs on Nemotron (the relay maps
 # every name to MODEL). With a name it knows, aider sizes its chat history to the model and the hidden summaries never fire.
 AIDER_MODEL_NAME = os.environ.get("AIDER_MODEL_NAME", "unseen-live")
+AIDER_PY = os.environ.get("AIDER_PY")   # a Python with aider and sentry-sdk: aider then runs under sentry_aider.py
 LANES = ["bare", "aider"]
 RUN_TIMEOUT = int(os.environ.get("LIVE_TIMEOUT", "240"))
 DAILY_CAP = int(os.environ.get("LIVE_DAILY_CAP", "300"))
@@ -53,7 +56,9 @@ async def run_lane(rid, lane, task):
         for g in (["init", "-q"], ["add", "-A"], ["-c", "user.name=live", "-c", "user.email=live@example.invalid", "commit", "-qm", "exercise"]):
             await (await asyncio.create_subprocess_exec("git", *g, cwd=w)).wait()
         env.update(GIT_AUTHOR_NAME="live", GIT_AUTHOR_EMAIL="live@example.invalid", GIT_COMMITTER_NAME="live", GIT_COMMITTER_EMAIL="live@example.invalid")
-        cmd = ["aider", "--model", "openai/" + AIDER_MODEL_NAME, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always",
+        if AIDER_PY and os.environ.get("SENTRY_DSN"):
+            env.update(SENTRY_ENV="live-aider", SENTRY_CONVERSATION_ID=f"live:{rid}", SENTRY_SESSION_NAME=f"aider live {task}")
+        cmd = ([AIDER_PY, str(HERE / "sentry_aider.py")] if AIDER_PY else ["aider"]) + ["--model", "openai/" + AIDER_MODEL_NAME, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always",
                "--no-show-model-warnings", "--no-check-update", "--analytics-disable", "--no-pretty",
                "--no-fancy-input", "--no-stream", "--message-file", ".prompt.txt", f"{s}.py", "--read", f"{s}_test.py"]
     orig = (w / f"{s}_test.py").read_bytes(); t0 = time.time(); said = ""
@@ -177,6 +182,23 @@ async def get_trace(tid):
         saved = json.loads(snap.read_text()); saved["source"] += " (copy saved while Sentry still had it)"; return 200, saved
     return 404, out
 
+async def inside(request):
+    """What Sentry recorded from inside aider for one live run (sentry_aider.py): model calls by the part of aider that made them."""
+    rid = request.path_params["rid"]
+    if not re.fullmatch(r"live-[0-9a-f]{8}", rid): return JSONResponse({"error": "not a live run id"}, status_code=400)
+    if not SENTRY_READ_TOKEN: return JSONResponse({"error": "not configured"}, status_code=503)
+    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "20"),
+         ("query", f"environment:live-aider span.op:gen_ai.chat gen_ai.conversation.id:live:{rid}")] + \
+        [("field", f) for f in ("aider.call_kind", "trace", "count()", "sum(gen_ai.usage.input_tokens)")]
+    async with httpx.AsyncClient() as c:
+        r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+    if r.status_code != 200: return JSONResponse({"error": "Sentry answered %d" % r.status_code}, status_code=502)
+    kinds, trace_id = {}, None
+    for row in r.json().get("data", []):
+        k = row.get("aider.call_kind") or "unlabelled"; kinds[k] = kinds.get(k, 0) + int(row.get("count()") or 0); trace_id = trace_id or row.get("trace")
+    return JSONResponse({"run": rid, "calls_by_kind": kinds, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
+                         "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"})
+
 async def trace(request):
     code, out = await get_trace(request.path_params["tid"])
     return JSONResponse(out, status_code=code)
@@ -207,6 +229,6 @@ async def trace_page(request):
             f"</tbody></table></div><footer><p>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a>.</p></footer></main>")
     return HTMLResponse(body, status_code=code if code != 200 else 200)
 
-app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/trace/{tid}", trace_page),
+app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/api/inside/{rid}", inside), Route("/trace/{tid}", trace_page),
                         *relay.app.routes, Mount("/", StaticFiles(directory=HERE / "static", html=True))],
                 middleware=[Middleware(LocalOnly)])

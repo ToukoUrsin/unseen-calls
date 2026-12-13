@@ -51,11 +51,12 @@ async function boot() {
   }).catch(() => {});
   fetch("data/sessions_sentry.json").then(x => x.ok ? x.json() : null).then(s => {
     if (!s) return; const a = s.all, p = $("haiku");
-    p.innerHTML = "Over " + a.chats + " ordinary aider chats on Claude Haiku 4.5, aider's running total said <b>$" + a.aider_said_session_cost.toFixed(2) + "</b>. Sentry, tracing every model call, counted <b>$" + a.sentry_cost_usd.toFixed(2) + "</b>. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is commit messages and chat summaries aider never showed you.";
+    const h1 = $("h1"); if (h1) h1.textContent = "aider said $" + a.aider_said_session_cost.toFixed(2) + ". Sentry counted $" + a.sentry_cost_usd.toFixed(2) + ".";
+    p.innerHTML = a.chats + " ordinary aider chats on Claude Haiku 4.5, traced with Sentry. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is " + a.hidden_calls + " calls aider never showed you: commit messages and chat summaries. The rest is aider estimating its own answers' tokens low.";
     p.hidden = false; sentryTable(s);
     return fetch("data/sessions_sentry_fix.json").then(x => x.ok ? x.json() : null).then(f => {
-      if (!f || f.all.wrapper_said == null) return; const x = f.all;
-      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> fixes aider's count: on a rerun of the same task lists it printed <b>$" + x.wrapper_said.toFixed(2) + "</b>, and Sentry's token counts for those calls, at the same list price, come to <b>$" + x.list_usd.toFixed(2) + "</b>.";
+      if (!f || f.all.wrapper_said == null) return; const x = f.all, q = $("fixline"); if (!q) return; q.hidden = false;
+      q.innerHTML = "<a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> fixes aider's count: on a rerun of the same task lists it printed <b>$" + x.wrapper_said.toFixed(2) + "</b>, and Sentry's token counts for those calls, at the same list price, come to <b>$" + x.list_usd.toFixed(2) + "</b>, the same to the cent in all " + x.chats + " chats.";
     });
   }).catch(() => {});
 }
@@ -68,9 +69,24 @@ function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
-  else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones."); b.textContent = "Run it again"; return; }
+  else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones.") + insideLine(); b.textContent = "Run it again"; return; }
   else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + modelLine(LIVE_MODEL) + " through NVIDIA's free API. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
+}
+
+function insideLine() {
+  const j = LV && LV.inside; if (!j) return LV && LV.done && !LV.lost ? " <span class=\"cap\">Waiting for Sentry's record from inside aider…</span>" : "";
+  const k = j.calls_by_kind || {}, n = Object.values(k).reduce((a, b) => a + b, 0), hid = n - (k.answer || 0);
+  return " Inside aider, Sentry's LiteLLM integration recorded <b>" + n + "</b> model " + (n === 1 ? "call" : "calls") + ": " + (k.answer || 0) + " for your answer, <b class=\"red\">" + (k["commit message"] || 0) + "</b> commit " + ((k["commit message"] || 0) === 1 ? "message" : "messages") + ", <b class=\"red\">" + (k.summary || 0) + "</b> " + ((k.summary || 0) === 1 ? "summary" : "summaries") + (j.trace_id ? " (<a href=\"trace/" + esc(j.trace_id) + "\">spans</a>)" : "") + ".";
+}
+
+function insideFetch(rid, tries) {
+  const again = () => { if (tries < 24) setTimeout(() => insideFetch(rid, tries + 1), 15000); };
+  fetch("api/inside/" + rid).then(r => r.ok ? r.json() : null).then(j => {
+    if (!LV || LV.rid !== rid) return;
+    const n = j && j.calls_by_kind ? Object.values(j.calls_by_kind).reduce((a, b) => a + b, 0) : 0;
+    if (n) { LV.inside = j; liveButton(); } else again();
+  }).catch(again);
 }
 
 function livePayoff() {
@@ -118,7 +134,7 @@ function attach(rid, task, note) {
         timeout: ev.exit_code === 124, trace_id: ev.trace_id,
         self_sent: sent ? sent.reduce((s, x) => { const q = x.match(/([0-9.]+)(k?)/); return s + parseFloat(q[1]) * (q[2] ? 1000 : 1); }, 0) : null};
       run.status = "";
-    } else if (ev.type === "done") { LV.done = true; LV.secs = LV.tstart ? ev.t - LV.tstart : (performance.now() - LV.started) / 1000; es.close(); clearInterval(LV.timer); liveButton(); }
+    } else if (ev.type === "done") { LV.done = true; LV.secs = LV.tstart ? ev.t - LV.tstart : (performance.now() - LV.started) / 1000; es.close(); clearInterval(LV.timer); liveButton(); insideFetch(LV.rid, 0); }
     drawLive();
   };
   es.onerror = () => {   // the browser reconnects by itself and the server resumes after the last event it sent
