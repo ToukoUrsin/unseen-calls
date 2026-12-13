@@ -115,12 +115,12 @@ async def start(request):
 def begin(task):
     """Start a live run on one exercise, or join the one already going. Returns (http status, body)."""
     if not task: return 400, {"error": "give an exercise: POST {\"task\": \"<exercise>\"}, e.g. {\"task\": \"beer-song\"}"}
-    if not (EX / task / ".docs").exists(): return 400, {"error": "unknown exercise: " + task[:60]}
+    if not (EX / task / ".docs").exists(): return 400, {"error": "unknown exercise: " + task[:60], "live_exercises": sorted(p.name for p in EX.iterdir() if (p / ".docs").exists())}
     day = time.strftime("%Y-%m-%d")
     if STATE["day"] != day: STATE.update(day=day, count=0)
     if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
     a = STATE["active"]
-    if a and a in LIVE: return 200, {"run": a, "task": LIVE[a]["task"], "joined": True}  # one run at a time: a second visitor watches it
+    if a and a in LIVE: return 200, {"run": a, "task": LIVE[a]["task"], "joined": True, "note": ("" if LIVE[a]["task"] == task else f"One run at a time: another visitor's run on {LIVE[a]['task']} is going, so you joined it. Ask again for {task} when it ends.")}  # one run at a time: a second visitor watches it
     rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
     LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time(), task=task)
     for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)

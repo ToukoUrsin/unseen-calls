@@ -77,6 +77,11 @@ async def study():
         except Exception: ext["pypi_downloads_last_month"] = None
         out["aider_popularity_now"] = ext
         out["nemotron_sweep"] = await sweep(c)
+        pr = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat gen_ai.request.model:claude-haiku-4-5-20251001"), ("field", "environment"),
+                              ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.output_tokens)"), ("field", "sum(gen_ai.cost.input_tokens)"), ("field", "sum(gen_ai.cost.output_tokens)"), ("field", "min(timestamp)"), ("field", "max(timestamp)")])
+        out["sentry_price_history"] = sorted([{"environment": r["environment"], "first_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["min(timestamp)"])), "last_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["max(timestamp)"])),
+                                                "usd_per_million_in": round(r["sum(gen_ai.cost.input_tokens)"] / r["sum(gen_ai.usage.input_tokens)"] * 1e6, 4), "usd_per_million_out": round(r["sum(gen_ai.cost.output_tokens)"] / r["sum(gen_ai.usage.output_tokens)"] * 1e6, 4)}
+                                               for r in pr if str(r.get("environment", "")).startswith("sentry-aider") and r.get("sum(gen_ai.usage.input_tokens)") and r.get("sum(gen_ai.usage.output_tokens)")], key=lambda x: x["first_span"])
     return out
 
 async def sweep(c):
@@ -130,6 +135,9 @@ def text(v):
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
     lr = v["live_runs"]
     L += [f"Live runs on the demo page so far (environment live-aider): {lr['runs']}, {lr['with_a_hidden_call']} with a call aider never shows ({lr['with_a_commit_message']} with a commit message, {lr['with_a_summary']} with a summary).", ""]
+    ph = v.get("sentry_price_history")
+    if ph:
+        L += ["Sentry's own price for claude-haiku-4-5-20251001, per environment, in time order (UTC; cost fields divided by token counts):"] + [f"  {x['first_span']} to {x['last_span']}  {x['environment']:<26} ${x['usd_per_million_in']}/M in, ${x['usd_per_million_out']}/M out" for x in ph] + [""]
     s = v.get("nemotron_sweep")
     if s:
         L += [f"Nemotron study, read back from Sentry environment {s['environment']} ({s['found_in_sentry']} of the {s['runs_on_page']} recorded runs on the live page; the film's five printers)",

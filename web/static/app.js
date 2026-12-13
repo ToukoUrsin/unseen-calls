@@ -247,7 +247,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Test cases passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
-    if (res.trace_id) h += "<div><span>Sentry's record</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
+    if (res.trace_id) h += "<div><span>Relay's trace in Sentry</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
     dl.innerHTML = h; row.appendChild(dl);
   }
   // shared hatch pattern

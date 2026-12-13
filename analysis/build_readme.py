@@ -49,7 +49,7 @@ Check every number in one command, read live from Sentry's API: `curl -s https:/
 
 ## How it is traced: sentry_aider.py
 
-`sentry_aider.py` runs aider 0.86.2 unchanged with Sentry's LiteLLM integration (`sentry_sdk.integrations.litellm`), which records a `gen_ai.chat` span for every model call with tokens, prompt, reply and Sentry's cost. It adds `gen_ai.invoke_agent` spans for the part of aider that made the call (`aider` for your messages, `aider: commit messages`, `aider: chat summaries`), labels each chat span with `aider.call_kind`, turns edits, git commits, lint and test runs into `gen_ai.execute_tool` spans, and sends exceptions from model calls to Sentry Issues on the same trace. No proxy in the model path.
+`sentry_aider.py` runs aider 0.86.2 unchanged with Sentry's LiteLLM integration (`sentry_sdk.integrations.litellm`), which records a `gen_ai.chat` span for every model call with tokens, prompt, reply and Sentry's cost. It adds `gen_ai.invoke_agent` spans for the part of aider that made the call (`aider` for your messages, `aider: commit messages`, `aider: chat summaries`), labels each chat span with `aider.call_kind`, turns edits, git commits, lint and test runs into `gen_ai.execute_tool` spans, and sends exceptions from model calls to Sentry Issues on the same trace. No proxy in the model path for the Haiku chats; on the live page a tracing relay also sits in front of the model so you can watch each call land, and its spans are a second Sentry trace next to the one from inside aider.
 
     pip install git+https://github.com/ToukoUrsin/unseen-calls        # aider-chat 0.86.2 + sentry-sdk + the aider-sentry command
     SENTRY_DSN=... aider-sentry --model anthropic/claude-haiku-4-5-20251001 [aider args]
