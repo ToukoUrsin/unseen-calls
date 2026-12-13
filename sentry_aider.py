@@ -25,6 +25,11 @@ import sentry_sdk.integrations.litellm as sentry_litellm
 from sentry_sdk.integrations.litellm import LiteLLMIntegration
 from sentry_sdk.integrations.httpx import HttpxIntegration
 from sentry_sdk.integrations.stdlib import StdlibIntegration
+try:  # litellm calls OpenAI-compatible endpoints through the openai package; one span per call is enough (LiteLLM's)
+    from sentry_sdk.integrations.openai import OpenAIIntegration
+    _NO_DUP = [OpenAIIntegration()]
+except Exception:
+    _NO_DUP = []
 
 # Which part of aider is making the model call: "answer" (you see it), "commit message" or "summary" (you don't).
 KIND = contextvars.ContextVar("aider_call_kind", default="answer")
@@ -56,7 +61,7 @@ sentry_sdk.init(
     traces_sample_rate=1.0,
     send_default_pii=True,  # prompts and replies on the spans
     integrations=[LiteLLMIntegration(include_prompts=True)],
-    disabled_integrations=[StdlibIntegration(), HttpxIntegration()],  # no subprocess/http spans: the trace is the agent's calls and tools
+    disabled_integrations=[StdlibIntegration(), HttpxIntegration()] + _NO_DUP,  # no subprocess/http spans: the trace is the agent's calls and tools
 )
 
 if COUNT:

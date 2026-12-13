@@ -204,6 +204,8 @@ async def chat(request):
     run = get_run(h, t); t_req = time.time(); on_request(run, body, t_req)
     run.n += 1; run.stats["calls"] += 1
     asked_model = body.get("model"); model = RUN_MODEL.get(t) or current_model() or asked_model; body["model"] = model
+    if os.environ.get("NO_THINK") == "1":   # live demo: Nemotron answers in seconds with its reasoning switched off (recorded runs kept it on)
+        body.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
     msgs = body.get("messages", []); tools = body.get("tools") or []
     schema_chars = len(json.dumps(tools)) if tools else 0
     sys_chars = sum(len(m["content"]) if isinstance(m.get("content"), str) else len(json.dumps(m.get("content")))

@@ -40,7 +40,7 @@ async function boot() {
   $("go").addEventListener("click", goLive);
   $("go-msg").addEventListener("click", e => { const a = e.target.closest("a.pick"); if (!a) return; e.preventDefault(); s.value = a.dataset.t; s.dispatchEvent(new Event("change")); $("go").focus(); });
   draw(true); summary(); liveButton();
-  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; REC_MODEL = h.recorded_model || ""; liveButton(); } if (h.active && h.task && sessionStorage.getItem("liveRun") === h.active && !LV) attach(h.active, h.task, "Back on your live run."); }).catch(() => {});
+  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; REC_MODEL = h.recorded_model || ""; liveButton(); } if (h.active && h.task && !LV) attach(h.active, h.task, sessionStorage.getItem("liveRun") === h.active ? "Back on your live run." : "A live run on " + h.task.replace(/-/g, " ") + " is going (one runs at a time), so you are watching it."); }).catch(() => {});
   document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
   fetch("data/numbers.json").then(x => x.ok ? x.json() : null).then(n => {
     const g = {}; for (const r of (n && n.runs) || []) if (r.task.endsWith("go-counting") && (r.rep || 1) === 1) g[r.harness] = r;
@@ -70,7 +70,7 @@ function liveButton() {
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones.") + insideLine(); b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + mname(LIVE_MODEL || REC_MODEL || "Nemotron") + " (NVIDIA's free API). Each call lands here as it happens.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + mname(LIVE_MODEL || REC_MODEL || "Nemotron") + " (NVIDIA's free API, reasoning off so a run takes about a minute). Each call lands here as it happens.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -108,7 +108,7 @@ async function goLive() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
   if (!j.joined) sessionStorage.setItem("liveRun", j.run);
-  attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "Another visitor's live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "Another visitor started this run a moment ago, so you are watching it. One live run goes at a time.") : "");
+  attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "Another visitor's live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "Another visitor's run on this exercise is already going, so you are watching it. One live run goes at a time.") : "");
 }
 
 function attach(rid, task, note) {
