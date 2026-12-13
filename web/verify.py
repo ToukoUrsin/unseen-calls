@@ -2,7 +2,7 @@
 
     curl -s https://hk-sentry-2026-12-02.fly.dev/verify            # the 12 chats, the fix run, #3700, live runs, the Nemotron study, stars, downloads
     curl -s https://hk-sentry-2026-12-02.fly.dev/verify?format=json
-    curl -sN https://hk-sentry-2026-12-02.fly.dev/verify/live      # start a fresh run now and print both totals for it
+    curl -sN https://hk-sentry-2026-12-02.fly.dev/verify/live      # start a fresh run now and print both token totals for it
 
 aider's side is what aider printed in each chat's terminal (web/static/data/aider_printed.json, copied verbatim from the
 bench logs in runs/). Sentry's side is summed from the gen_ai.chat spans Sentry stored, with Sentry's own cost fields next
@@ -185,7 +185,7 @@ def text(v):
         L.append("")
     a = v["aider_popularity_now"]
     L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')}); PyPI downloads last month: {a.get('pypi_downloads_last_month')} ({a.get('pypi_source')}).", "",
-          f"Run one yourself now and get both totals for it:  curl -sN {SITE}/verify/live", ""]
+          f"Run one yourself now and get both token totals for it (what aider printed, what was sent; tokens, as the live model is free):  curl -sN {SITE}/verify/live", ""]
     return "\n".join(L) + "\n"
 
 KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)", "commit_message": "commit message (not shown to you)"}

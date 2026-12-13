@@ -2,7 +2,7 @@
 const LANE = {
   "bare": ["Bare model", "no agent, the exercise sent straight to the model"],
   "aider": ["aider", "as installed"],
-  "aider-fix": ["aider, fixed", "context size set, URL fetch off"],
+  "aider-fix": ["aider, two settings", "context size set, URL fetch off"],
   "opencode": ["opencode", "as installed"],
   "goose": ["goose", "as installed"],
 };
@@ -354,7 +354,7 @@ function summary() {
   const box = $("summary");
   if (!NUM || !NUM.lanes) { box.innerHTML = '<p class="loading">Summary not published yet.</p>'; return; }
   const L = NUM.lanes, order = D.lanes.filter(l => L[l]);
-  let h = '<div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>Runs that passed</th><th>Tokens sent per exercise, median</th><th>Hidden calls</th><th>Share of tokens in hidden calls</th><th>Failed tool calls</th></tr></thead><tbody>';
+  let h = '<div class="tbl-wrap"><table><thead><tr><th>Agent</th><th>Runs that passed (all runs, reruns included)</th><th>Tokens sent per exercise, median</th><th>Hidden calls</th><th>Share of tokens in hidden calls</th><th>Failed tool calls</th></tr></thead><tbody>';
   for (const l of order) {
     const x = L[l];
     h += "<tr><td>" + esc((LANE[l] || [l])[0]) + "</td><td>" + Math.round(100 * x.solved / x.runs) + "% <span class=\"cap\">(" + x.solved + " of " + x.runs + ")</span></td><td>" + fmt(x.median_input_tokens_per_run) + "</td><td" + (x.hidden_calls ? ' class="red"' : "") + ">" + x.hidden_calls +
