@@ -70,7 +70,7 @@ function liveButton() {
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones.") + insideLine(); b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + modelLine(LIVE_MODEL) + " through NVIDIA's free API. Each call shows up here as it happens; the full trace is searchable in Sentry up to 10 minutes after the run.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + mname(LIVE_MODEL || REC_MODEL || "Nemotron") + " (NVIDIA's free API). Each call lands here as it happens.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
