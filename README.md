@@ -73,7 +73,7 @@ An earlier version of `fix/aider_counted.py` (it skipped litellm's logging at qu
 
 ## Same proxy, three agents, an open-weight model
 
-A separate benchmark, in tokens. On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of 49,791 input tokens per task; 57% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median on the same 34 tasks goes from 56,713 to 2,852, about 20x less. Paired by task, the difference is 137,052 tokens per task (95% bootstrap CI 74,113 to 217,004, n=34).
+A separate benchmark, in tokens. On the same Exercism Python tasks and the same open-weight model, aider as installed sent a median of 49,791 input tokens per run over all 50 runs, reruns included (56,713 over the 34 runs on the live page, one per task, which `/verify` reads back from Sentry); 57% of all its input tokens went to background history summaries the user is never shown. With two settings (a model metadata file with the real context window, and `--no-detect-urls`) the median on the same 34 tasks goes from 56,713 to 2,852, about 20x less. Paired by task, the difference is 137,052 tokens per task (95% bootstrap CI 74,113 to 217,004, n=34).
 
 | lane | runs | tests passed | median input tokens |
 |---|---|---|---|

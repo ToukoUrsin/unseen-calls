@@ -253,6 +253,7 @@ async def chat(request):
         sp.set_data("gen_ai.usage.total_tokens", it + ot); sp.set_data("gen_ai.response.model", body.get("model") or model)
         if up.get("fallback"):
             sp.set_data("relay.fallback", up["fallback"]); sp.set_data("relay.fallback_model", body.get("model"))
+            if t in RUN_MODEL: RUN_MODEL[t] = body.get("model")   # the rest of this run stays on the model that answered
             try: sp.description = sp.description.replace("chat " + model, "chat " + body.get("model"), 1)
             except Exception: pass
         if content: sp.set_data("gen_ai.response.text", J(content, 12000))

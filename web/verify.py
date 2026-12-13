@@ -182,8 +182,8 @@ async def live(begin, LIVE, inside, task):
     yield f"  aider printed to its user: {int(a.get('said_sent') or 0):,} tokens sent ({a.get('self_report') or 'no Tokens line'})\n"
     yield f"  the tracing relay counted: {int(a.get('in_tok') or 0):,} tokens in over {a.get('calls')} calls, {a.get('hidden_calls', 0)} of them hidden ({int(a.get('hidden_in_tok') or 0):,} tokens)\n"
     yield f"  tests: {a.get('tests_passed')} passed, {a.get('tests_failed')} failed\n"
-    yield "\nWaiting for Sentry's record from inside aider (Sentry takes a minute or two to make spans searchable)...\n"
-    for _ in range(16):
+    yield "\nWaiting for Sentry's record from inside aider (Sentry can take up to about five minutes to make spans searchable)...\n"
+    for _ in range(26):
         await asyncio.sleep(15)
         j = await inside(rid)
         if j.get("calls_by_kind"):
@@ -193,4 +193,4 @@ async def live(begin, LIVE, inside, task):
             yield ("  (Calls aider made at quit while hitting #3700 reach Sentry without token counts, so Sentry's token sum can be lower than the relay's.)\n" if j.get("errors") else "")
             return
         yield "  ...\n"
-    yield "  Sentry had no spans for this run yet; try curl -s " + SITE + "/api/inside/" + rid + " in a minute.\n"
+    yield "  Sentry had no spans for this run yet; try curl -s " + SITE + "/api/inside/" + rid + " in a few minutes.\n"

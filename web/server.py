@@ -181,7 +181,7 @@ async def get_trace(tid):
             if not m: break
             cursor = m.group(1)
     out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans,
-           "note": "No spans for this id. A run that just ended takes a minute or two to reach Sentry." if not spans else None}
+           "note": "No spans for this id. A run that just ended can take up to about five minutes to become searchable in Sentry." if not spans else None}
     if spans: TRACE_CACHE[tid] = (time.time(), out); return 200, out
     if snap.exists():  # Sentry keeps spans for 30 days; recorded runs keep a copy of its answer
         saved = json.loads(snap.read_text()); saved["source"] += " (copy saved while Sentry still had it)"; return 200, saved
