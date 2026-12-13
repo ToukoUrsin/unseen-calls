@@ -77,7 +77,8 @@ function liveButton() {
 function insideLine() {
   const j = LV && LV.inside; if (!j) return LV && LV.done && !LV.lost ? " <span class=\"cap\">Waiting for Sentry's record from inside aider…</span>" : "";
   const k = j.calls_by_kind || {}, n = Object.values(k).reduce((a, b) => a + b, 0), hid = n - (k.answer || 0);
-  return " Inside aider, Sentry's LiteLLM integration recorded <b>" + n + "</b> model " + (n === 1 ? "call" : "calls") + ": " + (k.answer || 0) + " for your answer, <b class=\"red\">" + (k["commit message"] || 0) + "</b> commit " + ((k["commit message"] || 0) === 1 ? "message" : "messages") + ", <b class=\"red\">" + (k.summary || 0) + "</b> " + ((k.summary || 0) === 1 ? "summary" : "summaries") + (j.trace_id ? " (<a href=\"trace/" + esc(j.trace_id) + "\">spans</a>)" : "") + ".";
+  return " Inside aider, Sentry's LiteLLM integration recorded <b>" + n + "</b> model " + (n === 1 ? "call" : "calls") + ": " + (k.answer || 0) + " for your answer, <b class=\"red\">" + (k["commit message"] || 0) + "</b> commit " + ((k["commit message"] || 0) === 1 ? "message" : "messages") + ", <b class=\"red\">" + (k.summary || 0) + "</b> " + ((k.summary || 0) === 1 ? "summary" : "summaries") + (j.trace_id ? " (<a href=\"trace/" + esc(j.trace_id) + "\">spans</a>)" : "") + "." +
+    ((j.errors || []).some(e => /futures after shutdown/.test(e.title || "")) ? " Sentry also filed the error behind aider issue #3700 on this run's trace: <b>RuntimeError: cannot schedule new futures after shutdown</b>, the summary aider asked for at quit and threw away." : "");
 }
 
 function insideFetch(rid, tries) {

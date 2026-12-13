@@ -196,7 +196,13 @@ async def inside(request):
     kinds, trace_id = {}, None
     for row in r.json().get("data", []):
         k = row.get("aider.call_kind") or "unlabelled"; kinds[k] = kinds.get(k, 0) + int(row.get("count()") or 0); trace_id = trace_id or row.get("trace")
-    return JSONResponse({"run": rid, "calls_by_kind": kinds, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
+    errors = []
+    if trace_id:
+        pe = [("dataset", "errors"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("query", f"trace:{trace_id}"), ("field", "title"), ("field", "count()")]
+        async with httpx.AsyncClient() as c:
+            re_ = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=pe, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+        if re_.status_code == 200: errors = [{"title": e.get("title"), "count": e.get("count()")} for e in re_.json().get("data", [])]
+    return JSONResponse({"run": rid, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
                          "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"})
 
 async def trace(request):
