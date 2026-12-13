@@ -36,6 +36,7 @@ async def pick_run_model(rid):
     """Probe the forced model once (short request) unless it is cooling down; pin the run to whichever answers."""
     if FALLBACK_MODEL and FORCE_MODEL and time.time() >= PRIMARY_DOWN_UNTIL:
         body = {"model": FORCE_MODEL, "messages": [{"role": "user", "content": "Reply with: ok"}], "max_tokens": 5}
+        if os.environ.get("NO_THINK") == "1": body["chat_template_kwargs"] = {"enable_thinking": False}
         info = {}
         try:
             r = await asyncio.wait_for(client.post(UP + "/chat/completions", json=body,
