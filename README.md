@@ -1,6 +1,6 @@
 # Unseen calls
 
-aider, the open-source coding agent, traced with Sentry Agent Tracing: every model call it makes, including the ones it never shows you, with what each one costs.
+aider, the open-source coding agent, traced with Sentry Agent Tracing: every model call it makes, including the ones it never shows you, with what each one costs. aider has no tracing of its own (an open request since July 2025: [aider#4360](https://github.com/Aider-AI/aider/issues/4360)); `sentry_aider.py` adds it without changing aider.
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
@@ -34,6 +34,8 @@ The same 12 task lists through it, traced by Sentry (environment `sentry-aider-h
     python3 analysis/sessions_sentry.py sentry-aider-haiku-fix3 LOGS_DIR web/static/data/sessions_sentry_fix.json
 
 ## Earlier: the same twelve task lists through the tracing proxy
+
+These runs named the model `openrouter/anthropic/claude-haiku-4-5`, a name aider has no context-window data for, so aider kept a short chat history and its summaries were small: that is why the totals below are lower than the Sentry-traced run above, which uses aider's own `anthropic/` name. The six-chat control run further down uses that name too and comes out like the Sentry-traced run.
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark (66 of 96 passed). aider's own running cost said **$4.94**. The API's token counts at list price ($1/M in, $5/M out) come to **$7.49**. Every chat came out low, by 28% to 43%; resampling the chats puts the overall shortfall at 32% to 37% (95% interval).
 
