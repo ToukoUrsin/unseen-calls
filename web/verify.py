@@ -77,11 +77,37 @@ async def study():
         except Exception: ext["pypi_downloads_last_month"] = None
         out["aider_popularity_now"] = ext
         out["nemotron_sweep"] = await sweep(c)
+        out["aider_source"] = await aider_source(c)
         pr = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat gen_ai.request.model:claude-haiku-4-5-20251001"), ("field", "environment"),
                               ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.output_tokens)"), ("field", "sum(gen_ai.cost.input_tokens)"), ("field", "sum(gen_ai.cost.output_tokens)"), ("field", "min(timestamp)"), ("field", "max(timestamp)")])
         out["sentry_price_history"] = sorted([{"environment": r["environment"], "first_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["min(timestamp)"])), "last_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["max(timestamp)"])),
                                                 "usd_per_million_in": round(r["sum(gen_ai.cost.input_tokens)"] / r["sum(gen_ai.usage.input_tokens)"] * 1e6, 4), "usd_per_million_out": round(r["sum(gen_ai.cost.output_tokens)"] / r["sum(gen_ai.usage.output_tokens)"] * 1e6, 4)}
                                                for r in pr if str(r.get("environment", "")).startswith("sentry-aider") and r.get("sum(gen_ai.usage.input_tokens)") and r.get("sum(gen_ai.usage.output_tokens)")], key=lambda x: x["first_span"])
+    return out
+
+AIDER_RAW = "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/"
+SOURCE_CHECKS = [("models.py", 327, 327, "every model starts with a 1,024-token chat history budget"),
+                 ("repo.py", 361, 361, "the commit message writer calls simple_send_with_retries"),
+                 ("history.py", 116, 116, "the chat summarizer calls simple_send_with_retries"),
+                 ("models.py", 1044, 1049, "simple_send_with_retries returns the reply's text and drops its usage"),
+                 ("coders/base_coder.py", 2016, 2019, "without usage on a streamed reply, aider estimates the tokens itself")]
+
+async def aider_source(c):
+    """The aider lines the post cites, fetched from GitHub at v0.86.2, and the maintainer's comment on #2468."""
+    out = {"checks": []}
+    files = {}
+    for path, a, b, claim in SOURCE_CHECKS:
+        try:
+            if path not in files: files[path] = (await c.get(AIDER_RAW + path, timeout=20)).text.split("\n")
+            out["checks"].append({"url": f"https://github.com/Aider-AI/aider/blob/v0.86.2/aider/{path}#L{a}-L{b}", "claim": claim, "lines": files[path][a - 1:b]})
+        except Exception as e:
+            out["checks"].append({"url": path, "claim": claim, "error": str(e)[:100]})
+    try:
+        cs = (await c.get("https://api.github.com/repos/Aider-AI/aider/issues/2468/comments", timeout=20)).json()
+        q = next((x for x in cs if "only ever be an estimate" in (x.get("body") or "")), None)
+        if q: out["quote_2468"] = {"author": q["user"]["login"], "date": q["created_at"][:10], "url": q["html_url"], "text": " ".join(q["body"].split())[:200]}
+    except Exception:
+        pass
     return out
 
 async def sweep(c):
@@ -148,6 +174,14 @@ def text(v):
         g = s["go_counting"]
         if "bare" in g and "aider" in g:
             L += [f"  Heaviest exercise, go-counting: bare model {g['bare']['input_tokens']:,} input tokens, aider {g['aider']['input_tokens']:,} ({g['aider']['hidden_input_tokens']:,} in summaries). Traces: {SITE}/trace/{g['bare']['trace']}  {SITE}/trace/{g['aider']['trace']}"]
+        L.append("")
+    src = v.get("aider_source")
+    if src:
+        L += ["aider's own source at v0.86.2, fetched from GitHub now (the lines the post cites):"]
+        for ch in src["checks"]:
+            L += [f"  {ch['claim']}: {ch['url']}"] + ["      " + ln for ln in ch.get("lines", [])]
+        q = src.get("quote_2468")
+        if q: L += [f"  aider's author on #2468 ({q['date']}, {q['url']}): \"{q['text']}\""]
         L.append("")
     a = v["aider_popularity_now"]
     L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')}); PyPI downloads last month: {a.get('pypi_downloads_last_month')} ({a.get('pypi_source')}).", "",
