@@ -38,7 +38,7 @@ aider, the open-source coding agent, traced with Sentry Agent Tracing: every mod
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
-Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fly.dev/claims.html (built by `analysis/build_claims.py` from the data files the site serves).
+Check every number in one command, read live from Sentry's API: `curl -s https://hk-sentry-2026-12-02.fly.dev/verify` (a fresh run with both totals: `curl -sN https://hk-sentry-2026-12-02.fly.dev/verify/live`; code in `web/verify.py`). Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fly.dev/claims.html (built by `analysis/build_claims.py` from the data files the site serves).
 
 ## What it found
 
