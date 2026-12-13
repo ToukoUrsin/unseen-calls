@@ -52,7 +52,7 @@ async function boot() {
   fetch("data/sessions_sentry.json").then(x => x.ok ? x.json() : null).then(s => {
     if (!s) return; const a = s.all, p = $("haiku");
     const h1 = $("h1"); if (h1) h1.textContent = "aider said $" + a.aider_said_session_cost.toFixed(2) + ". Sentry counted $" + a.sentry_cost_usd.toFixed(2) + ".";
-    p.innerHTML = a.chats + " ordinary aider chats on Claude Haiku 4.5, traced with Sentry. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is " + a.hidden_calls + " calls aider never showed you: commit messages and chat summaries. The rest is aider estimating its own answers' tokens low.";
+    p.innerHTML = a.chats + " scripted aider chats on Claude Haiku 4.5, traced with Sentry. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is " + a.hidden_calls + " calls aider never showed you: commit messages and chat summaries. The rest is aider estimating its own answers' tokens low.";
     p.hidden = false; sentryTable(s);
     return fetch("data/sessions_sentry_fix.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.wrapper_said == null) return; const x = f.all, q = $("fixline"); if (!q) return; q.hidden = false;
@@ -86,7 +86,7 @@ function insideLine() {
   const j = LV && LV.inside; if (!j) return LV && LV.done && !LV.lost ? " <span class=\"cap\">Waiting for Sentry's record from inside aider…</span>" : "";
   const k = j.calls_by_kind || {}, n = Object.values(k).reduce((a, b) => a + b, 0), hid = n - (k.answer || 0);
   return " Inside aider, Sentry's LiteLLM integration recorded <b>" + n + "</b> model " + (n === 1 ? "call" : "calls") + ": " + (k.answer || 0) + " for your answer, <b class=\"red\">" + (k["commit message"] || 0) + "</b> commit " + ((k["commit message"] || 0) === 1 ? "message" : "messages") + ", <b class=\"red\">" + (k.summary || 0) + "</b> " + ((k.summary || 0) === 1 ? "summary" : "summaries") + (j.trace_id ? " (<a href=\"trace/" + esc(j.trace_id) + "\">spans</a>)" : "") + "." +
-    ((j.errors || []).some(e => /futures after shutdown/.test(e.title || "")) ? " Sentry also filed the error behind aider issue #3700 on this run's trace: <b>RuntimeError: cannot schedule new futures after shutdown</b>, the summary aider asked for at quit and threw away." : "");
+    ((j.errors || []).some(e => /futures after shutdown/.test(e.title || "")) ? " Sentry also filed the error behind aider issue #3700 on this run's trace: <b>RuntimeError: cannot schedule new futures after shutdown</b>, the summary aider asked for at quit and threw away. The same failure stops LiteLLM's callbacks, so those quit-time calls reach Sentry without token counts, and Sentry's token total for this run comes out lower than the stream above." : "");
 }
 
 function insideFetch(rid, tries) {
@@ -342,7 +342,7 @@ function haiku(h) {
   const box = $("haiku-t"); if (!box) return;
   const ss = h.all.sessions_list || ["s1", "s2", "s3"];
   const r = ss.map((k, i) => [String(i + 1), h[k]]).concat([["All " + ss.length, h.all]]);
-  const hh = $("hk-h"); if (hh) hh.textContent = ss.length + " ordinary aider chats on Claude Haiku 4.5";
+  const hh = $("hk-h"); if (hh) hh.textContent = ss.length + " scripted aider chats on Claude Haiku 4.5";
   const tr = {}; (h.results || []).forEach(z => { const i = ss.indexOf(z.task); if (i >= 0 && z.trace_id) tr[String(i + 1)] = z.trace_id; });
   const n = x => x.by_kind; let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>Share of tokens in hidden calls</th><th>aider showed</th><th>The API counted</th><th>Sentry</th></tr></thead><tbody>";
   for (const [name, x] of r) t += "<tr><td>" + name + "</td><td>" + x.calls + "</td><td class=\"red\">" + n(x).commit_message.n + "</td><td class=\"red\">" + n(x).summary.n + "</td><td class=\"red\">" + Math.round(100 * x.hidden_share_in) + "%</td><td>$" + x.aider_said_session_cost.toFixed(2) + "</td><td><b>$" + x.cost_usd.toFixed(2) + "</b></td><td>" + (tr[name] ? "<a href=\"trace/" + esc(tr[name]) + "\">spans</a>" : "") + "</td></tr>";
