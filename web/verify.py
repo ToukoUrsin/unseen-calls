@@ -1,13 +1,13 @@
 """One-command check of every number in the post, read live from Sentry's API (and GitHub/PyPI) at request time.
 
-    curl -s https://hk-sentry-2026-12-02.fly.dev/verify            # the 12 chats, the fix run, #3700, live runs, stars, downloads
+    curl -s https://hk-sentry-2026-12-02.fly.dev/verify            # the 12 chats, the fix run, #3700, live runs, the Nemotron study, stars, downloads
     curl -s https://hk-sentry-2026-12-02.fly.dev/verify?format=json
     curl -sN https://hk-sentry-2026-12-02.fly.dev/verify/live      # start a fresh run now and print both totals for it
 
 aider's side is what aider printed in each chat's terminal (web/static/data/aider_printed.json, copied verbatim from the
 bench logs in runs/). Sentry's side is summed from the gen_ai.chat spans Sentry stored, with Sentry's own cost fields next
 to Anthropic's list price for Claude Haiku 4.5 ($1 per million input tokens, $5 per million output)."""
-import asyncio, json, os, re, time
+import asyncio, json, os, re, statistics, time
 from pathlib import Path
 import httpx
 
@@ -76,7 +76,29 @@ async def study():
         try: ext["pypi_downloads_last_month"] = (await c.get("https://pypistats.org/api/packages/aider-chat/recent", timeout=20)).json()["data"]["last_month"]; ext["pypi_source"] = "https://pypistats.org/api/packages/aider-chat/recent"
         except Exception: ext["pypi_downloads_last_month"] = None
         out["aider_popularity_now"] = ext
+        out["nemotron_sweep"] = await sweep(c)
     return out
+
+async def sweep(c):
+    """The film's five-printer comparison: every run on the live page's recorded timetable (runs.json names its Sentry trace), read back from Sentry environment sweep-2."""
+    runs = json.loads((DATA / "runs.json").read_text())["runs"]
+    want = {x["result"]["trace_id"]: (lane, task, x["result"]) for task, v in runs.items() for lane, x in v.items() if (x.get("result") or {}).get("trace_id")}
+    rows = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sweep-2"), ("field", "trace"), ("field", "relay.call_kind"), ("field", "count()"), ("field", "sum(gen_ai.usage.input_tokens)")], pages=20)
+    per = {}
+    for r in rows:
+        if r.get("trace") not in want: continue
+        n = int(r.get("sum(gen_ai.usage.input_tokens)") or 0); hid = (r.get("relay.call_kind") or "agent_step") != "agent_step"
+        a = per.setdefault(r["trace"], [0, 0, 0]); a[0] += n; a[1] += n if hid else 0; a[2] += int(r.get("count()") or 0)
+    lanes = {}
+    for t, (lane, task, res) in want.items():
+        if t not in per: continue
+        L = lanes.setdefault(lane, {"runs": 0, "calls": 0, "input_tokens": 0, "hidden_input_tokens": 0, "per_run": [], "same_as_page": 0})
+        a = per[t]; L["runs"] += 1; L["calls"] += a[2]; L["input_tokens"] += a[0]; L["hidden_input_tokens"] += a[1]; L["per_run"].append(a[0]); L["same_as_page"] += a[0] == res.get("in_tok")
+    for L in lanes.values():
+        L["hidden_share"] = round(L["hidden_input_tokens"] / L["input_tokens"], 3) if L["input_tokens"] else 0.0
+        L["median_input_tokens_per_run"] = int(statistics.median(L.pop("per_run")))
+    gc = {lane: {"trace": t, "input_tokens": per[t][0], "hidden_input_tokens": per[t][1], "calls": per[t][2]} for t, (lane, task, res) in want.items() if task == "go-counting" and t in per}
+    return {"environment": "sweep-2", "runs_on_page": len(want), "found_in_sentry": len(per), "lanes": lanes, "go_counting": gc}
 
 async def cached():
     if TOKEN and (not CACHE or time.time() - CACHE["t"] > 300):
@@ -108,6 +130,17 @@ def text(v):
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
     lr = v["live_runs"]
     L += [f"Live runs on the demo page so far (environment live-aider): {lr['runs']}, {lr['with_a_hidden_call']} with a call aider never shows ({lr['with_a_commit_message']} with a commit message, {lr['with_a_summary']} with a summary).", ""]
+    s = v.get("nemotron_sweep")
+    if s:
+        L += [f"Nemotron study, read back from Sentry environment {s['environment']} ({s['found_in_sentry']} of the {s['runs_on_page']} recorded runs on the live page; the film's five printers)",
+              f"  {'lane':<11}{'runs':>6}{'calls':>7}{'input tokens':>14}{'hidden':>9}{'median per run':>16}{'same as page':>14}"]
+        for k in ("bare", "aider", "aider-fix", "opencode", "goose"):
+            if k in s["lanes"]:
+                x = s["lanes"][k]; L.append(f"  {k:<11}{x['runs']:>6}{x['calls']:>7}{x['input_tokens']:>14,}{x['hidden_share']:>9.0%}{x['median_input_tokens_per_run']:>16,}{x['same_as_page']:>14}")
+        g = s["go_counting"]
+        if "bare" in g and "aider" in g:
+            L += [f"  Heaviest exercise, go-counting: bare model {g['bare']['input_tokens']:,} input tokens, aider {g['aider']['input_tokens']:,} ({g['aider']['hidden_input_tokens']:,} in summaries). Traces: {SITE}/trace/{g['bare']['trace']}  {SITE}/trace/{g['aider']['trace']}"]
+        L.append("")
     a = v["aider_popularity_now"]
     L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')}); PyPI downloads last month: {a.get('pypi_downloads_last_month')} ({a.get('pypi_source')}).", "",
           f"Run one yourself now and get both totals for it:  curl -sN {SITE}/verify/live", ""]

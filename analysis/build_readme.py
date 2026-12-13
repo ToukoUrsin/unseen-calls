@@ -3,6 +3,7 @@ python3 analysis/build_readme.py web/static/data/numbers.json > README.md"""
 import json, sys, os
 N = json.load(open(sys.argv[1])); L = N["lanes"]; P = N["paired"]
 DD = os.path.dirname(os.path.abspath(sys.argv[1]))
+VS = json.load(open(os.path.join(DD, "verify_snapshot.json")))["nemotron_sweep"]
 SH = json.load(open(os.path.join(DD, "sessions_haiku.json")))["all"]; SK = SH["by_kind"]
 SS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry.json")))["all"]
 _fxp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry_fix.json")
@@ -44,7 +45,7 @@ Check every number in one command, read live from Sentry's API: `curl -s https:/
 
 - **aider undercounts its own cost by about half.** {SS['chats']} scripted aider chats on Claude Haiku 4.5: aider's running total said ${SS['aider_said_session_cost']:.2f}; Sentry, tracing every call, counted ${SS['sentry_cost_usd']:.2f}. ${SS['hidden_cost_usd']:.2f} of the gap is {SS['by_kind']['commit message']['calls']:.0f} commit-message calls and {SS['by_kind']['summary']['calls']:.0f} chat-summary calls aider never prices; the rest is aider estimating its own streamed tokens low.{FXT}
 - **aider issue #3700 as a Sentry issue.** In {SS['chats_with_3700']} of the {SS['chats']} chats aider printed the two "Summarization failed" lines at quit. Sentry filed the RuntimeError behind them on each chat's trace, where both summary calls show as sent and answered.
-- **On a model aider doesn't know, the same calls cost tokens.** An earlier benchmark through a small tracing proxy: aider, opencode, goose and the bare model, {N['n_runs']} runs on Nemotron 3.5 Lightning. aider's median run read {f(a['median_input_tokens_per_run'])} tokens to the bare model's {f(b['median_input_tokens_per_run'])}, and {100 * a['hidden_share_of_input']:.0f}% of it was background summaries.
+- **On a model aider doesn't know, the same calls cost tokens.** An earlier benchmark through a small relay that sends every model call to Sentry as a span (environment sweep-2; `/verify` reads it back): aider, opencode, goose and the bare model, {N['n_runs']} runs on Nemotron 3.5 Lightning. In the {VS['found_in_sentry']} runs on the live page, read back from Sentry, aider's median run read {f(VS['lanes']['aider']['median_input_tokens_per_run'])} tokens to the bare model's {f(VS['lanes']['bare']['median_input_tokens_per_run'])}, and {100 * VS['lanes']['aider']['hidden_share']:.0f}% of aider's tokens were background summaries.
 
 ## How it is traced: sentry_aider.py
 

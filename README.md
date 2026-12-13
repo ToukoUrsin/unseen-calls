@@ -10,7 +10,7 @@ Check every number in one command, read live from Sentry's API: `curl -s https:/
 
 - **aider undercounts its own cost by about half.** 12 scripted aider chats on Claude Haiku 4.5: aider's running total said $5.15; Sentry, tracing every call, counted $10.33. $4.00 of the gap is 160 commit-message calls and 145 chat-summary calls aider never prices; the rest is aider estimating its own streamed tokens low. Through `fix/aider_counted.py` the same task lists print $10.09, and Sentry's token counts for those runs at list price come to $10.09.
 - **aider issue #3700 as a Sentry issue.** In 10 of the 12 chats aider printed the two "Summarization failed" lines at quit. Sentry filed the RuntimeError behind them on each chat's trace, where both summary calls show as sent and answered.
-- **On a model aider doesn't know, the same calls cost tokens.** An earlier benchmark through a small tracing proxy: aider, opencode, goose and the bare model, 181 runs on Nemotron 3.5 Lightning. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries.
+- **On a model aider doesn't know, the same calls cost tokens.** An earlier benchmark through a small relay that sends every model call to Sentry as a span (environment sweep-2; `/verify` reads it back): aider, opencode, goose and the bare model, 181 runs on Nemotron 3.5 Lightning. In the 165 runs on the live page, read back from Sentry, aider's median run read 56,713 tokens to the bare model's 1,977, and 58% of aider's tokens were background summaries.
 
 ## How it is traced: sentry_aider.py
 
