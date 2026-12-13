@@ -114,7 +114,8 @@ async def start(request):
 
 def begin(task):
     """Start a live run on one exercise, or join the one already going. Returns (http status, body)."""
-    if not (EX / task / ".docs").exists(): return 400, {"error": "unknown exercise"}
+    if not task: return 400, {"error": "give an exercise: POST {\"task\": \"<exercise>\"}, e.g. {\"task\": \"beer-song\"}"}
+    if not (EX / task / ".docs").exists(): return 400, {"error": "unknown exercise: " + task[:60]}
     day = time.strftime("%Y-%m-%d")
     if STATE["day"] != day: STATE.update(day=day, count=0)
     if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
@@ -145,7 +146,7 @@ async def events(request):
 
 async def health(request):
     a = STATE["active"]
-    return JSONResponse({"ok": True, "live": a is None, "live_button_free": a is None, "model": relay.current_model() or MODEL, "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
+    return JSONResponse({"ok": True, "run_active": a is not None, "model": relay.current_model() or MODEL, "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
@@ -232,6 +233,7 @@ def _h(s): return html.escape(str(s), quote=True)
 async def trace_page(request):
     """The same spans as /api/trace, as a plain HTML table: readable without JavaScript or a Sentry login."""
     tid = request.path_params["tid"]; code, j = await get_trace(tid)
+    if code == 404: return HTMLResponse("<!doctype html><meta charset=utf-8><title>Not a trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Not a trace id</h1><p>Sentry trace ids are 32 hex characters. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     rows, hid, tin, hin, hz, cost, hcost = [], 0, 0, 0, 0, 0.0, 0.0
     for s in j.get("spans") or []:
         if s.get("span.op") == "function": continue
