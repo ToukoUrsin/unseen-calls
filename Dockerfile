@@ -8,7 +8,7 @@ ARG PG_SHA=7e0611e77b54e2dea774cdc0aa00cf9f7ed6144f
 RUN git clone -q https://github.com/Aider-AI/polyglot-benchmark /tmp/pg && cd /tmp/pg && git checkout -q $PG_SHA && mkdir -p /app/exercises && \
     for t in beer-song book-store bottle-song dominoes list-ops pig-latin react robot-name scale-generator zebra-puzzle; do cp -r python/exercises/practice/$t /app/exercises/; done && rm -rf /tmp/pg
 WORKDIR /app
-COPY relay/relay.py relay/toolerr.py bench/bare.py web/server.py sentry_aider.py ./
+COPY relay/relay.py relay/toolerr.py bench/bare.py web/server.py web/verify.py sentry_aider.py ./
 COPY web/static ./static
 ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_TIMEOUT=480 SENTRY_ENV=live PORT=8080 FALLBACK_MODEL=nvidia/nemotron-3-ultra-550b-a55b PRIMARY_WAIT=30 AIDER_PY=/opt/uv-tools/aider-chat/bin/python NO_THINK=1 AIDER_MODEL_NAME=nemotron-3.5-lightning
 EXPOSE 8080

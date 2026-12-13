@@ -1,0 +1,155 @@
+"""One-command check of every number in the post, read live from Sentry's API (and GitHub/PyPI) at request time.
+
+    curl -s https://hk-sentry-2026-12-02.fly.dev/verify            # the 12 chats, the fix run, #3700, live runs, stars, downloads
+    curl -s https://hk-sentry-2026-12-02.fly.dev/verify?format=json
+    curl -sN https://hk-sentry-2026-12-02.fly.dev/verify/live      # start a fresh run now and print both totals for it
+
+aider's side is what aider printed in each chat's terminal (web/static/data/aider_printed.json, copied verbatim from the
+bench logs in runs/). Sentry's side is summed from the gen_ai.chat spans Sentry stored, with Sentry's own cost fields next
+to Anthropic's list price for Claude Haiku 4.5 ($1 per million input tokens, $5 per million output)."""
+import asyncio, json, os, re, time
+from pathlib import Path
+import httpx
+
+ORG = os.environ.get("SENTRY_ORG", "touko-ursin"); PROJ = os.environ.get("SENTRY_PROJECT_ID", "4512580045701120")
+TOKEN = os.environ.get("SENTRY_READ_TOKEN")
+DATA = Path(__file__).parent / "static" / "data"
+RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry-aider-haiku-fix3"]}
+LIST_IN, LIST_OUT = 1.0, 5.0
+SITE = "https://hk-sentry-2026-12-02.fly.dev"
+CACHE = {}
+
+async def events(c, params, pages=10):
+    rows, cursor = [], None
+    for _ in range(pages):
+        p = list(params) + [("project", PROJ), ("per_page", "100")] + ([("cursor", cursor)] if cursor else [])
+        r = await c.get(f"https://sentry.io/api/0/organizations/{ORG}/events/", params=p, headers={"Authorization": "Bearer " + TOKEN}, timeout=40)
+        r.raise_for_status(); rows += r.json().get("data", [])
+        m = re.search(r'<[^>]*cursor=([^&>]+)[^>]*>; rel="next"; results="true"', r.headers.get("link", ""))
+        if not m: break
+        cursor = m.group(1)
+    return rows
+
+F_SPAN = ["gen_ai.conversation.id", "aider.call_kind", "count()", "sum(gen_ai.usage.input_tokens)", "sum(gen_ai.usage.output_tokens)",
+          "sum(gen_ai.cost.input_tokens)", "sum(gen_ai.cost.output_tokens)", "sum(gen_ai.cost.total_tokens)"]
+
+async def study():
+    printed = json.loads((DATA / "aider_printed.json").read_text())
+    out = {"read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": "Sentry API /organizations/%s/events/, dataset spans and errors, read at request time" % ORG,
+           "list_price_per_million": {"input": LIST_IN, "output": LIST_OUT, "model": "claude-haiku-4-5-20251001"}}
+    async with httpx.AsyncClient() as c:
+        for run, envs in RUNS.items():
+            rows = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in envs] + [("field", f) for f in F_SPAN])
+            chats, kinds = {}, {}
+            for r in rows:
+                cid = r.get("gen_ai.conversation.id"); k = r.get("aider.call_kind") or "unlabelled"
+                v = [float(r.get(f) or 0) for f in F_SPAN[2:]]
+                for d, key in ((chats, cid), (kinds, k)):
+                    a = d.setdefault(key, [0.0] * 6)
+                    for i in range(6): a[i] += v[i]
+            cl = {}
+            for cid, a in sorted(chats.items(), key=lambda x: int(x[0].split("s")[-1])):
+                p = printed[run].get(cid, {})
+                aider = p.get("wrapper_total") if run == "fix" else p.get("session_cost")
+                lst = a[1] / 1e6 * LIST_IN + a[2] / 1e6 * LIST_OUT
+                cl[cid] = {"calls": int(a[0]), "input_tokens": int(a[1]), "output_tokens": int(a[2]), "at_list_price": round(lst, 4), "sentry_cost_field": round(a[5], 4),
+                           "aider_printed": aider, "aider_line": p.get("wrapper_line") if run == "fix" else p.get("last_cost_line"), "aider_tokens_sent_printed": p.get("tokens_sent_printed"), "log": p.get("log")}
+            tot = [sum(x[i] for x in chats.values()) for i in range(6)]
+            out[run] = {"environments": envs, "chats": cl,
+                        "total": {"calls": int(tot[0]), "input_tokens": int(tot[1]), "output_tokens": int(tot[2]), "at_list_price": round(tot[1] / 1e6 * LIST_IN + tot[2] / 1e6 * LIST_OUT, 2),
+                                  "sentry_cost_field": round(tot[5], 2), "aider_printed": round(sum((c["aider_printed"] or 0) for c in cl.values()), 4),
+                                  "aider_tokens_sent_printed": sum((c["aider_tokens_sent_printed"] or 0) for c in cl.values()),
+                                  "sentry_price_per_million_in": round(tot[3] / tot[1] * 1e6, 4) if tot[1] else None, "sentry_price_per_million_out": round(tot[4] / tot[2] * 1e6, 4) if tot[2] else None,
+                                  "largest_chat_difference": round(max(abs((c["aider_printed"] or 0) - c["at_list_price"]) for c in cl.values()), 4) if cl else None},
+                        "by_kind": {k: {"calls": int(a[0]), "input_tokens": int(a[1]), "output_tokens": int(a[2]), "at_list_price": round(a[1] / 1e6 * LIST_IN + a[2] / 1e6 * LIST_OUT, 2)} for k, a in kinds.items()}}
+        er = await events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")])
+        out["issue_3700_runtime_error"] = {r["environment"]: {"events": int(r["count()"]), "traces": int(r["count_unique(trace)"])} for r in er}
+        lv = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()")], pages=30)
+        conv = {}
+        for r in lv:
+            if r.get("gen_ai.conversation.id") and r.get("aider.call_kind"): conv.setdefault(r["gen_ai.conversation.id"], set()).add(r["aider.call_kind"])
+        out["live_runs"] = {"runs": len(conv), "with_a_hidden_call": sum(1 for k in conv.values() if k & {"summary", "commit message"}),
+                            "with_a_summary": sum(1 for k in conv.values() if "summary" in k), "with_a_commit_message": sum(1 for k in conv.values() if "commit message" in k)}
+        ext = {}
+        try: ext["github_stars"] = (await c.get("https://api.github.com/repos/Aider-AI/aider", timeout=20)).json()["stargazers_count"]; ext["github_source"] = "https://api.github.com/repos/Aider-AI/aider"
+        except Exception as e: ext["github_stars"] = None
+        try: ext["pypi_downloads_last_month"] = (await c.get("https://pypistats.org/api/packages/aider-chat/recent", timeout=20)).json()["data"]["last_month"]; ext["pypi_source"] = "https://pypistats.org/api/packages/aider-chat/recent"
+        except Exception: ext["pypi_downloads_last_month"] = None
+        out["aider_popularity_now"] = ext
+    return out
+
+async def cached():
+    if TOKEN and (not CACHE or time.time() - CACHE["t"] > 300):
+        try:
+            v = await study()
+            if v["stock"]["total"]["calls"]:
+                CACHE.update(t=time.time(), v=v); (Path("/tmp") / "verify_last.json").write_text(json.dumps(v))
+        except Exception as e:
+            CACHE.setdefault("err", str(e)[:200])
+    if CACHE.get("v"): return CACHE["v"]
+    snap = json.loads((DATA / "verify_snapshot.json").read_text())
+    snap["note"] = "Sentry's API did not answer just now (or no read token); this is the last saved answer, read at the time shown."
+    return snap
+
+def text(v):
+    L = [f"Unseen calls: every number in the post, read from Sentry's API at {v['read_at']}", f"  ({v['source']})", ""]
+    if v.get("note"): L += ["  NOTE: " + v["note"], ""]
+    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py")):
+        R = v[run]; T = R["total"]
+        L += [f"{title}  (Sentry environments: {', '.join(R['environments'])})",
+              f"  {'chat':<17}{'aider printed':>14}{'Sentry calls':>13}{'tokens in':>11}{'tokens out':>11}{'at list price':>14}{'Sentry cost field':>18}"]
+        for cid, c in R["chats"].items():
+            L.append(f"  {cid:<17}{('$%.4f' % c['aider_printed']) if c['aider_printed'] is not None else '-':>14}{c['calls']:>13}{c['input_tokens']:>11,}{c['output_tokens']:>11,}{'$%.4f' % c['at_list_price']:>14}{'$%.4f' % c['sentry_cost_field']:>18}")
+        L += [f"  {'TOTAL':<17}{'$%.2f' % T['aider_printed']:>14}{T['calls']:>13}{T['input_tokens']:>11,}{T['output_tokens']:>11,}{'$%.2f' % T['at_list_price']:>14}{'$%.2f' % T['sentry_cost_field']:>18}",
+              f"  aider's own 'Tokens: N sent' lines add up to {T['aider_tokens_sent_printed']:,}; Sentry recorded {T['input_tokens']:,} input tokens.",
+              f"  Sentry's own price on these spans: ${T['sentry_price_per_million_in']}/M in, ${T['sentry_price_per_million_out']}/M out (Anthropic list: $1/M in, $5/M out).",
+              f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}",
+              "  By part of aider: " + ", ".join(f"{k} {b['calls']} calls ${b['at_list_price']:.2f}" for k, b in sorted(R["by_kind"].items())), ""]
+    L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
+    lr = v["live_runs"]
+    L += [f"Live runs on the demo page so far (environment live-aider): {lr['runs']}, {lr['with_a_hidden_call']} with a call aider never shows ({lr['with_a_commit_message']} with a commit message, {lr['with_a_summary']} with a summary).", ""]
+    a = v["aider_popularity_now"]
+    L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')}); PyPI downloads last month: {a.get('pypi_downloads_last_month')} ({a.get('pypi_source')}).", "",
+          f"Run one yourself now and get both totals for it:  curl -sN {SITE}/verify/live", ""]
+    return "\n".join(L) + "\n"
+
+KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)", "commit_message": "commit message (not shown to you)"}
+
+async def live(begin, LIVE, inside, task):
+    """Streams a fresh live run as plain text, then what aider printed, what the tracing relay counted, and what Sentry recorded inside aider."""
+    st, r = begin(task)
+    if st != 200:
+        yield f"Could not start a run: {r.get('error')}\n"; return
+    rid = r["run"]
+    yield (f"Joined the live run already going ({r.get('task')}); one runs at a time.\n" if r.get("joined") else f"Started live run {rid} on {task}: the bare model and aider, on a free Nemotron model.\n")
+    yield "Each model call as it lands (from the tracing relay):\n"
+    i, ends, t0 = 0, {}, time.time()
+    while time.time() - t0 < 600:
+        s = LIVE.get(rid)
+        if not s: break
+        while i < len(s["events"]):
+            ev = s["events"][i]; i += 1
+            if ev.get("type") == "chat":
+                yield f"  {ev.get('harness'):<6} {KIND.get(ev.get('kind'), ev.get('kind')):<36} {int(ev.get('in_tok') or 0):>8,} tokens in\n"
+            elif ev.get("type") == "end": ends[ev.get("harness")] = ev
+            elif ev.get("type") == "done": t0 = 0
+        if t0 == 0: break
+        await asyncio.sleep(1)
+    a = ends.get("aider", {}); b = ends.get("bare", {})
+    yield "\nResult:\n"
+    yield f"  bare model: {int(b.get('in_tok') or 0):,} tokens in, tests {b.get('tests_passed')} passed, {b.get('tests_failed')} failed\n"
+    yield f"  aider printed to its user: {int(a.get('said_sent') or 0):,} tokens sent ({a.get('self_report') or 'no Tokens line'})\n"
+    yield f"  the tracing relay counted: {int(a.get('in_tok') or 0):,} tokens in over {a.get('calls')} calls, {a.get('hidden_calls', 0)} of them hidden ({int(a.get('hidden_in_tok') or 0):,} tokens)\n"
+    yield f"  tests: {a.get('tests_passed')} passed, {a.get('tests_failed')} failed\n"
+    yield "\nWaiting for Sentry's record from inside aider (Sentry takes a minute or two to make spans searchable)...\n"
+    for _ in range(16):
+        await asyncio.sleep(15)
+        j = await inside(rid)
+        if j.get("calls_by_kind"):
+            yield f"  Sentry (env live-aider, conversation live:{rid}): calls by part of aider {json.dumps(j['calls_by_kind'])}, {j.get('input_tokens'):,} input tokens with a count\n"
+            for e in j.get("errors") or []: yield f"  Sentry error on this run's trace: {e.get('title')} x{e.get('count')}\n"
+            if j.get("trace_id"): yield f"  spans: {SITE}/trace/{j['trace_id']}\n"
+            yield ("  (Calls aider made at quit while hitting #3700 reach Sentry without token counts, so Sentry's token sum can be lower than the relay's.)\n" if j.get("errors") else "")
+            return
+        yield "  ...\n"
+    yield "  Sentry had no spans for this run yet; try curl -s " + SITE + "/api/inside/" + rid + " in a minute.\n"

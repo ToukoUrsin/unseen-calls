@@ -109,18 +109,22 @@ async def start(request):
     try: body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
     except ValueError: return JSONResponse({"error": "body is not JSON"}, status_code=400)
     if not isinstance(body, dict): return JSONResponse({"error": "body must be a JSON object"}, status_code=400)
-    task = str(body.get("task", ""))
-    if not (EX / task / ".docs").exists(): return JSONResponse({"error": "unknown exercise"}, status_code=400)
+    code, out = begin(str(body.get("task", "")))
+    return JSONResponse(out, status_code=code)
+
+def begin(task):
+    """Start a live run on one exercise, or join the one already going. Returns (http status, body)."""
+    if not (EX / task / ".docs").exists(): return 400, {"error": "unknown exercise"}
     day = time.strftime("%Y-%m-%d")
     if STATE["day"] != day: STATE.update(day=day, count=0)
-    if STATE["count"] >= DAILY_CAP: return JSONResponse({"error": "Today's live runs are used up. The recorded runs below are real."}, status_code=429)
+    if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
     a = STATE["active"]
-    if a and a in LIVE: return JSONResponse({"run": a, "task": LIVE[a]["task"], "joined": True})  # one run at a time: a second visitor watches it
+    if a and a in LIVE: return 200, {"run": a, "task": LIVE[a]["task"], "joined": True}  # one run at a time: a second visitor watches it
     rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
     LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time(), task=task)
     for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)
     asyncio.create_task(pump(rid)); asyncio.create_task(live_run(rid, task))
-    return JSONResponse({"run": rid})
+    return 200, {"run": rid, "task": task}
 
 async def events(request):
     rid = request.path_params["rid"]
@@ -141,7 +145,7 @@ async def events(request):
 
 async def health(request):
     a = STATE["active"]
-    return JSONResponse({"ok": True, "live": a is None, "model": relay.current_model() or MODEL, "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
+    return JSONResponse({"ok": True, "live": a is None, "live_button_free": a is None, "model": relay.current_model() or MODEL, "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
@@ -187,12 +191,16 @@ async def inside(request):
     rid = request.path_params["rid"]
     if not re.fullmatch(r"live-[0-9a-f]{8}", rid): return JSONResponse({"error": "not a live run id"}, status_code=400)
     if not SENTRY_READ_TOKEN: return JSONResponse({"error": "not configured"}, status_code=503)
+    j = await inside_data(rid)
+    return JSONResponse(j, status_code=502 if "error" in j else 200)
+
+async def inside_data(rid):
     p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "20"),
          ("query", f"environment:live-aider span.op:gen_ai.chat gen_ai.conversation.id:live:{rid}")] + \
         [("field", f) for f in ("aider.call_kind", "trace", "count()", "sum(gen_ai.usage.input_tokens)")]
     async with httpx.AsyncClient() as c:
         r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
-    if r.status_code != 200: return JSONResponse({"error": "Sentry answered %d" % r.status_code}, status_code=502)
+    if r.status_code != 200: return {"error": "Sentry answered %d" % r.status_code}
     kinds, trace_id = {}, None
     for row in r.json().get("data", []):
         k = row.get("aider.call_kind") or "unlabelled"; kinds[k] = kinds.get(k, 0) + int(row.get("count()") or 0); trace_id = trace_id or row.get("trace")
@@ -202,8 +210,18 @@ async def inside(request):
         async with httpx.AsyncClient() as c:
             re_ = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=pe, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
         if re_.status_code == 200: errors = [{"title": e.get("title"), "count": e.get("count()")} for e in re_.json().get("data", [])]
-    return JSONResponse({"run": rid, "pending": not kinds, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
-                         "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"})
+    return {"run": rid, "pending": not kinds, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
+            "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"}
+
+import verify
+async def verify_page(request):
+    v = await verify.cached()
+    if request.query_params.get("format") == "json": return JSONResponse(v)
+    return PlainTextResponse(verify.text(v), headers={"Cache-Control": "no-store"})
+
+async def verify_live(request):
+    task = request.query_params.get("task", "beer-song")
+    return StreamingResponse(verify.live(begin, LIVE, inside_data, task), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 async def trace(request):
     code, out = await get_trace(request.path_params["tid"])
@@ -237,6 +255,6 @@ async def trace_page(request):
             f"</tbody></table></div><footer><p>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a>.</p></footer></main>")
     return HTMLResponse(body, status_code=code if code != 200 else 200)
 
-app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/api/inside/{rid}", inside), Route("/trace/{tid}", trace_page),
+app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/api/inside/{rid}", inside), Route("/trace/{tid}", trace_page), Route("/verify", verify_page), Route("/api/verify", verify_page), Route("/verify/live", verify_live),
                         *relay.app.routes, Mount("/", StaticFiles(directory=HERE / "static", html=True))],
                 middleware=[Middleware(LocalOnly)])
