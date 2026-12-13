@@ -65,8 +65,11 @@ sentry_sdk.init(
 )
 
 if COUNT:
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix"))
-    import aider_counted  # noqa: F401  (patches aider on import)
+    try:  # run from a checkout
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix"))
+        import aider_counted  # noqa: F401  (patches aider on import; fix/aider_counted.py)
+    except ImportError:  # installed with pip
+        from fix import aider_counted  # noqa: F401
 
 import aider.models as models  # noqa: E402
 from aider import commands, repo  # noqa: E402
@@ -154,6 +157,10 @@ def _close():
     sentry_sdk.flush(timeout=20)
 
 
+def cli():
+    """Console entry point (pip install .): aider-sentry [aider args]."""
+    raise SystemExit(main())
+
+
 if __name__ == "__main__":
-    rc = main()
-    raise SystemExit(rc)
+    cli()

@@ -16,9 +16,11 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 
 `sentry_aider.py` runs aider 0.86.2 unchanged with Sentry's LiteLLM integration (`sentry_sdk.integrations.litellm`), which records a `gen_ai.chat` span for every model call with tokens, prompt, reply and Sentry's cost. It adds `gen_ai.invoke_agent` spans for the part of aider that made the call (`aider` for your messages, `aider: commit messages`, `aider: chat summaries`), labels each chat span with `aider.call_kind`, turns edits, git commits, lint and test runs into `gen_ai.execute_tool` spans, and sends exceptions from model calls to Sentry Issues on the same trace. No proxy in the model path.
 
-    pip install aider-chat==0.86.2 'sentry-sdk==2.78.0'
-    SENTRY_DSN=... python sentry_aider.py --model anthropic/claude-haiku-4-5-20251001 [aider args]
-    SENTRY_DSN=... python sentry_aider.py --count-every-call ...      # also loads fix/aider_counted.py
+    pip install git+https://github.com/ToukoUrsin/unseen-calls        # aider-chat 0.86.2 + sentry-sdk + the aider-sentry command
+    SENTRY_DSN=... aider-sentry --model anthropic/claude-haiku-4-5-20251001 [aider args]
+    SENTRY_DSN=... aider-sentry --count-every-call ...                  # also loads fix/aider_counted.py
+
+From a checkout, `python sentry_aider.py [aider args]` does the same.
 
 Check the numbers without a Sentry login: `python3 analysis/check_claims.py` recomputes them from `runs/sentry-aider-haiku*/spans.jsonl` (every model-call span Sentry recorded for these chats, exported by `analysis/export_spans.py`) and the chats' terminal logs next to them, and exits non-zero if any published number differs.
 
