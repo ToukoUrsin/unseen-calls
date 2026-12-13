@@ -30,7 +30,7 @@ if a2: rows.append(["aider as installed, second run", f(a2["in_tok"]), f(a2["hid
 rows.append(["aider, two settings changed", f(fx["in_tok"]), f(fx["hidden_in_tok"]), fx["calls"], yn(fx), T(fx["trace_id"])])
 def sentry_sec(title, S, fix=False):
     A = S["all"]
-    head = ["Chat", "Model calls", "Commit message calls", "Summary calls", "aider printed" if not fix else "wrapper printed", "Sentry counted" if not fix else "Sentry's tokens at list price", "#3700 lines at quit", "Sentry spans"]
+    head = ["Chat", "Model calls", "Commit message calls", "Summary calls", "aider printed" if not fix else "wrapper printed", "Sentry's tokens at list price" if not fix else "Sentry's tokens at list price", "#3700 lines at quit", "Sentry spans"]
     rows = [[k[1:], int(c["calls"]), int((c["by_kind"].get("commit message") or {}).get("calls", 0)), int((c["by_kind"].get("summary") or {}).get("calls", 0)),
              d2(c["wrapper_said"] if fix else c["aider_said_session_cost"]), d2(c["list_usd"] if fix else c["sentry_cost_usd"]), "yes" if c["issue_3700_lines"] else "no", T(c.get("trace_id"))] for k, c in S["chats"].items()]
     kinds = "; ".join(f"{h(k)}: {v['calls']:.0f} calls, {d2(v['cost_usd'])}" for k, v in sorted(A["by_kind"].items(), key=lambda x: -x[1]["cost_usd"]))

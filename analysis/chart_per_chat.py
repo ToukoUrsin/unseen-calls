@@ -24,7 +24,7 @@ ax.spines["bottom"].set_color("#D1D5DB"); ax.tick_params(colors=MUTED, length=0)
 ax.grid(axis="x", color="#ECEEF1", linewidth=1); ax.set_axisbelow(True)
 ax.set_xlim(0, max(a + b for a, b in zip(ans, hid)) * 1.15)
 A = S["all"]
-ax.set_title(f"aider printed ${A['aider_said_session_cost']:.2f} for 12 chats. Sentry counted ${A['sentry_cost_usd']:.2f}.", loc="left", color=TXT, fontsize=16, fontweight="bold", pad=34)
+ax.set_title(f"aider printed ${A['aider_said_session_cost']:.2f} for 12 chats. Sentry's token counts come to ${A['sentry_cost_usd']:.2f}.", loc="left", color=TXT, fontsize=16, fontweight="bold", pad=34)
 ax.text(0, 1.035, "Per chat: Sentry's cost split by aider.call_kind; the black tick is aider's own session total", transform=ax.transAxes, color=MUTED, fontsize=12)
 ax.legend(loc="lower right", frameon=False, labelcolor=TXT, fontsize=12)
 fig.tight_layout(); fig.savefig("sentry-per-chat.png", facecolor=SURF)

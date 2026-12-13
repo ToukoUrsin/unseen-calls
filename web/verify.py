@@ -170,7 +170,7 @@ def text(v):
               f"  {'lane':<11}{'runs':>6}{'calls':>7}{'input tokens':>14}{'hidden':>9}{'median per run':>16}{'same as page':>14}"]
         for k in ("bare", "aider", "aider-fix", "opencode", "goose"):
             if k in s["lanes"]:
-                x = s["lanes"][k]; L.append(f"  {k:<11}{x['runs']:>6}{x['calls']:>7}{x['input_tokens']:>14,}{x['hidden_share']:>9.0%}{x['median_input_tokens_per_run']:>16,}{x['same_as_page']:>14}")
+                x = s["lanes"][k]; L.append(f"  {k:<11}{x['runs']:>6}{x['calls']:>7}{x['input_tokens']:>14,}{x['hidden_share']:>9.1%}{x['median_input_tokens_per_run']:>16,}{x['same_as_page']:>14}")
         g = s["go_counting"]
         if "bare" in g and "aider" in g:
             L += [f"  Heaviest exercise, go-counting: bare model {g['bare']['input_tokens']:,} input tokens, aider {g['aider']['input_tokens']:,} ({g['aider']['hidden_input_tokens']:,} in summaries). Traces: {SITE}/trace/{g['bare']['trace']}  {SITE}/trace/{g['aider']['trace']}"]

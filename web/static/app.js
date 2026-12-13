@@ -51,7 +51,7 @@ async function boot() {
   }).catch(() => {});
   fetch("data/sessions_sentry.json").then(x => x.ok ? x.json() : null).then(s => {
     if (!s) return; const a = s.all, p = $("haiku");
-    const h1 = $("h1"); if (h1) h1.textContent = "aider said $" + a.aider_said_session_cost.toFixed(2) + ". Sentry counted $" + a.sentry_cost_usd.toFixed(2) + ".";
+    const h1 = $("h1"); if (h1) h1.textContent = "aider said $" + a.aider_said_session_cost.toFixed(2) + ". Its Sentry traces add up to $" + a.sentry_cost_usd.toFixed(2) + ".";
     p.innerHTML = a.chats + " scripted aider chats on Claude Haiku 4.5, traced with Sentry. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is " + a.hidden_calls + " calls aider never showed you: commit messages and chat summaries. The rest is aider estimating its own answers' tokens low.";
     p.hidden = false; sentryTable(s);
     return fetch("data/sessions_sentry_fix.json").then(x => x.ok ? x.json() : null).then(f => {
@@ -331,7 +331,7 @@ function sentryTable(s) {
   const box = $("haiku-t"); if (!box) return;
   const hh = $("hk-h"); if (hh) hh.textContent = s.all.chats + " aider chats on Claude Haiku 4.5, traced by Sentry";
   const kc = (c, k) => (c.by_kind[k] || {}).calls || 0, usd = v => "$" + v.toFixed(2);
-  let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>aider showed</th><th>Sentry counted</th><th>#3700 at quit</th><th>Spans</th></tr></thead><tbody>";
+  let t = "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Model calls</th><th>Commit message calls</th><th>Summary calls</th><th>aider showed</th><th>Sentry's tokens at list price</th><th>#3700 at quit</th><th>Spans</th></tr></thead><tbody>";
   for (const [k, c] of Object.entries(s.chats)) t += "<tr><td>" + (c.trace_id ? "<a href=\"trace/" + c.trace_id + "\">" + k.slice(1) + "</a>" : k.slice(1)) + "</td><td>" + c.calls + "</td><td class=\"red\">" + kc(c, "commit message") + "</td><td class=\"red\">" + kc(c, "summary") + "</td><td>" + usd(c.aider_said_session_cost) + "</td><td>" + usd(c.sentry_cost_usd) + "</td><td>" + (c.issue_3700_lines ? "yes" : "no") + "</td><td>" + (c.trace_id ? "<a href=\"trace/" + c.trace_id + "\">spans</a>" : "") + "</td></tr>";
   const a = s.all; t += "<tr><td><b>All " + a.chats + "</b></td><td>" + a.calls + "</td><td class=\"red\">" + a.by_kind["commit message"].calls + "</td><td class=\"red\">" + a.by_kind.summary.calls + "</td><td><b>" + usd(a.aider_said_session_cost) + "</b></td><td><b>" + usd(a.sentry_cost_usd) + "</b></td><td>" + a.chats_with_3700 + " of " + a.chats + "</td><td></td></tr>";
   box.innerHTML = t + "</tbody></table></div><p class=\"sum-note\">Stock aider 0.86.2 run by sentry_aider.py: Sentry's LiteLLM integration records every model call and prices it at Haiku's list price; aider showed is the last session cost aider printed in that chat. Eight tasks from aider's benchmark per chat, git on. Each chat number opens the spans Sentry stored for it.</p>";
