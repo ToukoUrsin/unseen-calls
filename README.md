@@ -1,6 +1,6 @@
 # Unseen calls
 
-A proxy that traces every model call a coding agent makes into Sentry Agent Tracing, including the calls the agent never shows you.
+aider, the open-source coding agent, traced with Sentry Agent Tracing: every model call it makes, including the ones it never shows you, with what each one costs.
 
 **Live:** https://hk-sentry-2026-12-02.fly.dev
 
@@ -8,10 +8,30 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 
 ## What it found
 
-- **aider undercounts its own cost.** Claude Haiku 4.5, a model aider knows, twelve ordinary chats: aider said $4.94, the API's usage came to $7.49, every chat low. The gap is commit-message and summary calls aider never prices, plus streamed token counts it estimates. `fix/aider_counted.py` adds a total at quit that matches. Details below.
-- **On a model aider doesn't know, the same calls cost tokens.** Open-weight model, three open-source agents: aider, opencode, goose and the bare model on the same Exercism exercises, 181 runs on Nemotron 3.5 Lightning straight to NVIDIA's free API. On go-counting the bare model passed with 1,966 input tokens; aider as installed sent 492,681. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries. On the same 34 tasks two settings bring the median from 56,713 to 2,852. Details under "Same proxy, three agents, an open-weight model".
+- **aider undercounts its own cost by about half.** 12 ordinary aider chats on Claude Haiku 4.5: aider's running total said $5.15; Sentry, tracing every call, counted $10.33. $4.00 of the gap is 160 commit-message calls and 145 chat-summary calls aider never prices; the rest is aider estimating its own streamed tokens low. Through `fix/aider_counted.py` the same task lists print $10.09, and Sentry's token counts for those runs at list price come to $10.09.
+- **aider issue #3700 as a Sentry issue.** In 10 of the 12 chats aider printed the two "Summarization failed" lines at quit. Sentry filed the RuntimeError behind them on each chat's trace, where both summary calls show as sent and answered.
+- **On a model aider doesn't know, the same calls cost tokens.** An earlier benchmark through a small tracing proxy: aider, opencode, goose and the bare model, 181 runs on Nemotron 3.5 Lightning. aider's median run read 49,791 tokens to the bare model's 1,977, and 57% of it was background summaries.
 
-## The dollars: aider on Claude Haiku
+## How it is traced: sentry_aider.py
+
+`sentry_aider.py` runs aider 0.86.2 unchanged with Sentry's LiteLLM integration (`sentry_sdk.integrations.litellm`), which records a `gen_ai.chat` span for every model call with tokens, prompt, reply and Sentry's cost. It adds `gen_ai.invoke_agent` spans for the part of aider that made the call (`aider` for your messages, `aider: commit messages`, `aider: chat summaries`), labels each chat span with `aider.call_kind`, turns edits, git commits, lint and test runs into `gen_ai.execute_tool` spans, and sends exceptions from model calls to Sentry Issues on the same trace. No proxy in the model path.
+
+    pip install aider-chat==0.86.2 'sentry-sdk==2.78.0'
+    SENTRY_DSN=... python sentry_aider.py --model anthropic/claude-haiku-4-5-20251001 [aider args]
+    SENTRY_DSN=... python sentry_aider.py --count-every-call ...      # also loads fix/aider_counted.py
+
+Reproduce the study: `bench/study_sentry.sh` (twelve chats, three at a time; env in `bench/session_sentry.sh`), then `python3 analysis/sessions_sentry.py ENV LOGS_DIR web/static/data/sessions_sentry.json` reads every number back from Sentry's API. The chats ran through a gateway that adds a fixed 91-token preamble per call ($0.04 over all 471 calls); Sentry's costs are its estimate at Haiku's list price, not an invoice.
+
+## The fix
+
+`fix/aider_counted.py` wraps aider without changing its files or what it sends: run it with aider's usual arguments, using the Python aider is installed in (`sentry_aider.py --count-every-call` loads it too). It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total, prices every call as prompt tokens x input price + completion tokens x output price at list price (when it does get usage with prompt-cache fields, stock aider adds cache writes on top of litellm's prompt_tokens, which already include them), and when Python has shut down litellm's thread pool at quit it runs litellm's logging in the calling thread instead of failing, which ends the #3700 double summary and lets Sentry's callback record that call.
+
+The same 12 task lists through it, traced by Sentry (environment `sentry-aider-haiku-fix3`): the totals it printed at quit come to **$10.09**; Sentry's token counts for those runs at Haiku's list price come to **$10.09**, biggest difference in any one chat $0.0000. 0 of 12 chats printed the #3700 lines and Sentry filed 0 RuntimeError events for them. Sentry's own cost field for these later spans uses a different price for claude-haiku-4-5-20251001 than for the first run ($3.88 in total), so the comparison uses Sentry's token counts.
+
+    COUNT=--count-every-call SENTRY_ENV=sentry-aider-haiku-fix3 ROOT=... ./bench/study_sentry.sh
+    python3 analysis/sessions_sentry.py sentry-aider-haiku-fix3 LOGS_DIR web/static/data/sessions_sentry_fix.json
+
+## Earlier: the same twelve task lists through the tracing proxy
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark (66 of 96 passed). aider's own running cost said **$4.94**. The API's token counts at list price ($1/M in, $5/M out) come to **$7.49**. Every chat came out low, by 28% to 43%; resampling the chats puts the overall shortfall at 32% to 37% (95% interval).
 
@@ -38,11 +58,9 @@ No gateway: the same twelve task lists on gpt-4.1-mini, aider straight to api.op
     ROOT=$PWD/bench/sess_oai ./bench/session_oai.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose
     python3 analysis/sessions_oai.py runs/sessions-openai web/static/data/sessions_openai.json
 
-## The fix
+### The wrapper on the proxy runs
 
-`fix/aider_counted.py` wraps aider without changing its files or what it sends: run `python fix/aider_counted.py` with aider's usual arguments, using the Python aider is installed in. It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total (aider's settings give Haiku 4.5's weak model a name that isn't in litellm's price table, so they are priced as the main model), and keeps the #3700 summary at quit from failing.
-
-The same twelve chats through it: the total it prints at quit said **$6.90**, the API counted **$6.90**, biggest difference in any one chat $0.0001. 0 of 12 chats printed the #3700 lines.
+An earlier version of `fix/aider_counted.py` (it skipped litellm's logging at quit instead of running it in the calling thread) on the same twelve task lists through the proxy. aider's settings give Haiku 4.5's weak model there the name openrouter/anthropic/claude-haiku-4-5, which isn't in litellm's price table, so those calls are priced as the main model. Through it: the total it prints at quit said **$6.90**, the API counted **$6.90**, biggest difference in any one chat $0.0001. 0 of 12 chats printed the #3700 lines.
 
     LANE=aider-haiku-fix AIDER="python fix/aider_counted.py" ./bench/study.sh
     python3 analysis/sessions.py runs/sessions-haiku-fixed > web/static/data/sessions_haiku_fixed.json
@@ -78,11 +96,11 @@ Median time per run: bare 4.9 min · aider 8.1 min · aider, two settings 5.1 mi
 
 ## Real or synthetic
 
-All runs are real. The Haiku chats are stock aider through an OpenAI-compatible gateway I run, token counts from the API's usage field. The benchmark runs are unmodified aider, opencode and goose from their official installers, on 181 runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint; if it gives no answer within 30 s, the run moves to a larger Nemotron (nemotron-3-ultra-550b-a55b) on the same endpoint and the page names the model. A run can take a few minutes when the endpoint is busy.
+All runs are real. The Sentry-traced Haiku chats are stock aider 0.86.2 run in process by `sentry_aider.py` through an Anthropic-compatible gateway I run, which adds a fixed 91-token preamble and caches prompts; token counts are the API's usage as litellm reports it. The earlier Haiku chats went through the same gateway via the tracing proxy. The benchmark runs are unmodified aider, opencode and goose from their official installers, on 181 runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint; if it gives no answer within 30 s, the run moves to a larger Nemotron (nemotron-3-ultra-550b-a55b) on the same endpoint and the page names the model. A run can take a few minutes when the endpoint is busy.
 
 ## Limits
 
-Two models, Python only, mostly one run per lane per task, twelve Haiku chats. The fix is tested on aider 0.86.2 and this Haiku setup only. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
+Two models, Python only, mostly one run per lane per task, twelve Haiku chats. The fix is tested on aider 0.86.2 and this Haiku setup only. In the proxy runs, hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern; `sentry_aider.py` labels them by the aider function that made the call instead. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 

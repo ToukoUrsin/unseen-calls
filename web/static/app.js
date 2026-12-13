@@ -55,7 +55,7 @@ async function boot() {
     p.hidden = false; sentryTable(s);
     return fetch("data/sessions_sentry_fix.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.wrapper_said == null) return; const x = f.all;
-      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> fixes aider's count: on a rerun of the same task lists it printed <b>$" + x.wrapper_said.toFixed(2) + "</b>, and Sentry counted <b>$" + x.sentry_cost_usd.toFixed(2) + "</b>.";
+      p.innerHTML += " <a href=\"https://github.com/ToukoUrsin/unseen-calls/blob/main/fix/aider_counted.py\">A small wrapper</a> fixes aider's count: on a rerun of the same task lists it printed <b>$" + x.wrapper_said.toFixed(2) + "</b>, and Sentry's token counts for those calls, at the same list price, come to <b>$" + x.list_usd.toFixed(2) + "</b>.";
     });
   }).catch(() => {});
 }

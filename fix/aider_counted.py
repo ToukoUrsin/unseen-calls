@@ -5,10 +5,13 @@ Stock aider 0.86.2 leaves two things out of its "Cost: ... session" line:
      (and for Haiku 4.5 they go to the weak model "openrouter/anthropic/claude-haiku-4-5", a name
      with no price in litellm's table, so they are priced here at the main model's price);
   2. streamed replies are priced from a local tokenizer estimate, not the usage the API sends back.
+     (When it does get usage with prompt-cache fields, it adds cache writes on top of litellm's prompt_tokens,
+     which already include them, so they count twice. Here every call is priced as prompt_tokens x input price +
+     completion_tokens x output price at list price, the same basis Sentry uses to price a span.)
 It also fixes the two "Summarization failed ... cannot schedule new futures after shutdown" lines of aider issue #3700.
 When you quit while aider is summarizing in the background, the model answers, then litellm fails while handing its
 success logging to a thread pool Python has already shut down. aider takes that as a failure and asks its next model
-the same thing, so you pay for two answers that are thrown away. Here litellm skips that logging when the pool is gone.
+the same thing, so you pay for two answers that are thrown away. Here litellm runs that logging in the calling thread when the pool is gone.
 
 This wrapper fixes all of it without changing aider's files. Same arguments as aider:
 
@@ -16,6 +19,7 @@ This wrapper fixes all of it without changing aider's files. Same arguments as a
 """
 import atexit
 import threading
+import types
 
 import aider.models as models
 from aider.coders import base_coder
@@ -59,13 +63,15 @@ class _Stream:
 
     def __iter__(self):
         for chunk in self.inner:
-            if getattr(chunk, "usage", None):
-                self.usage = chunk.usage
+            u = getattr(chunk, "usage", None)
+            if u:  # only the two counts: aider would add cache writes to prompt_tokens a second time
+                self.usage = types.SimpleNamespace(prompt_tokens=u.prompt_tokens or 0, completion_tokens=u.completion_tokens or 0)
             yield chunk
 
 
 class _Pool:
-    """litellm's background thread pool; once Python has shut it down, skip the logging instead of raising."""
+    """litellm's background thread pool. Once Python has shut it down (at quit), run the logging in this thread
+    instead of raising, so the answer is kept and every success callback (Sentry's included) still sees the call."""
 
     def __init__(self, real):
         self._real = real
@@ -77,6 +83,10 @@ class _Pool:
         try:
             return self._real.submit(fn, *a, **kw)
         except RuntimeError:
+            try:
+                fn(*a, **kw)
+            except Exception:
+                pass
             return None
 
 

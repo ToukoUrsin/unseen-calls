@@ -7,7 +7,17 @@ SH = json.load(open(os.path.join(DD, "sessions_haiku.json")))["all"]; SK = SH["b
 SS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry.json")))["all"]
 _fxp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry_fix.json")
 FXA = json.load(open(_fxp))["all"] if os.path.exists(_fxp) else None
-FXT = (f" Through `fix/aider_counted.py` the same task lists print ${FXA['wrapper_said']:.2f}, and Sentry counts ${FXA['sentry_cost_usd']:.2f}." if FXA and FXA.get("wrapper_said") else "")
+FXT = (f" Through `fix/aider_counted.py` the same task lists print ${FXA['wrapper_said']:.2f}, and Sentry's token counts for those runs at list price come to ${FXA['list_usd']:.2f}." if FXA and FXA.get("wrapper_said") else "")
+FIXSEC = ("" if not FXA else f"""## The fix
+
+`fix/aider_counted.py` wraps aider without changing its files or what it sends: run it with aider's usual arguments, using the Python aider is installed in (`sentry_aider.py --count-every-call` loads it too). It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total, prices every call as prompt tokens x input price + completion tokens x output price at list price (when it does get usage with prompt-cache fields, stock aider adds cache writes on top of litellm's prompt_tokens, which already include them), and when Python has shut down litellm's thread pool at quit it runs litellm's logging in the calling thread instead of failing, which ends the #3700 double summary and lets Sentry's callback record that call.
+
+The same {FXA['chats']} task lists through it, traced by Sentry (environment `sentry-aider-haiku-fix3`): the totals it printed at quit come to **${FXA['wrapper_said']:.2f}**; Sentry's token counts for those runs at Haiku's list price come to **${FXA['list_usd']:.2f}**, biggest difference in any one chat ${FXA['max_chat_diff']:.4f}. {FXA['chats_with_3700']} of {FXA['chats']} chats printed the #3700 lines and Sentry filed {len(FXA['sentry_errors'])} RuntimeError events for them. Sentry's own cost field for these later spans uses a different price for claude-haiku-4-5-20251001 than for the first run (${FXA['sentry_cost_usd']:.2f} in total), so the comparison uses Sentry's token counts.
+
+    COUNT=--count-every-call SENTRY_ENV=sentry-aider-haiku-fix3 ROOT=... ./bench/study_sentry.sh
+    python3 analysis/sessions_sentry.py sentry-aider-haiku-fix3 LOGS_DIR web/static/data/sessions_sentry_fix.json
+
+""")
 SX = json.load(open(os.path.join(DD, "sessions_haiku_fixed.json")))["all"]
 SD = json.load(open(os.path.join(DD, "sessions_haiku_direct.json")))["all"]
 SO = json.load(open(os.path.join(DD, "sessions_openai.json")))["all"]
@@ -46,7 +56,7 @@ Every number below, with the runs it comes from: https://hk-sentry-2026-12-02.fl
 
 Reproduce the study: `bench/study_sentry.sh` (twelve chats, three at a time; env in `bench/session_sentry.sh`), then `python3 analysis/sessions_sentry.py ENV LOGS_DIR web/static/data/sessions_sentry.json` reads every number back from Sentry's API. The chats ran through a gateway that adds a fixed 91-token preamble per call (${SS['preamble_usd']:.2f} over all {SS['calls']:.0f} calls); Sentry's costs are its estimate at Haiku's list price, not an invoice.
 
-## Earlier: the same twelve task lists through the tracing proxy
+{FIXSEC}## Earlier: the same twelve task lists through the tracing proxy
 
 Twelve chats with stock aider 0.86.2 on Claude Haiku 4.5, a model whose price and context window aider knows, git on, eight tasks per chat from aider's own benchmark ({SH['tasks_passed']} of {SH['tasks']} passed). aider's own running cost said **${SH['aider_said_session_cost']:.2f}**. The API's token counts at list price (${SH['price_in_per_m']:.0f}/M in, ${SH['price_out_per_m']:.0f}/M out) come to **${SH['cost_usd']:.2f}**. Every chat came out low, by {100*SH['said_under_share_min']:.0f}% to {100*SH['said_under_share_max']:.0f}%; resampling the chats puts the overall shortfall at {100*SH['said_under_share_ci95'][0]:.0f}% to {100*SH['said_under_share_ci95'][1]:.0f}% (95% interval).
 
@@ -73,11 +83,9 @@ No gateway: the same twelve task lists on gpt-4.1-mini, aider straight to api.op
     ROOT=$PWD/bench/sess_oai ./bench/session_oai.sh s1 wordy bowling grep list-ops phone-number pig-latin food-chain transpose
     python3 analysis/sessions_oai.py runs/sessions-openai web/static/data/sessions_openai.json
 
-## The fix
+### The wrapper on the proxy runs
 
-`fix/aider_counted.py` wraps aider without changing its files or what it sends: run `python fix/aider_counted.py` with aider's usual arguments, using the Python aider is installed in. It asks for token usage on streamed replies, prices the commit-message and summary calls into aider's session total (aider's settings give Haiku 4.5's weak model a name that isn't in litellm's price table, so they are priced as the main model), and keeps the #3700 summary at quit from failing.
-
-The same twelve chats through it: the total it prints at quit said **${SX['aider_counted_minus_preamble']:.2f}**, the API counted **${SX['cost_usd']:.2f}**, biggest difference in any one chat ${SX['counted_vs_api_max_abs_usd']:.4f}. {SX['sessions_with_issue_3700_error']} of {SX['sessions']} chats printed the #3700 lines.
+An earlier version of `fix/aider_counted.py` (it skipped litellm's logging at quit instead of running it in the calling thread) on the same twelve task lists through the proxy. aider's settings give Haiku 4.5's weak model there the name openrouter/anthropic/claude-haiku-4-5, which isn't in litellm's price table, so those calls are priced as the main model. Through it: the total it prints at quit said **${SX['aider_counted_minus_preamble']:.2f}**, the API counted **${SX['cost_usd']:.2f}**, biggest difference in any one chat ${SX['counted_vs_api_max_abs_usd']:.4f}. {SX['sessions_with_issue_3700_error']} of {SX['sessions']} chats printed the #3700 lines.
 
     LANE=aider-haiku-fix AIDER="python fix/aider_counted.py" ./bench/study.sh
     python3 analysis/sessions.py runs/sessions-haiku-fixed > web/static/data/sessions_haiku_fixed.json
@@ -113,11 +121,11 @@ Median time per run: {TIMES}. {WAIT:.0f}% of the time inside model calls was the
 
 ## Real or synthetic
 
-All runs are real. The Haiku chats are stock aider through an OpenAI-compatible gateway I run, token counts from the API's usage field. The benchmark runs are unmodified aider, opencode and goose from their official installers, on {N['n_runs']} runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint; if it gives no answer within 30 s, the run moves to a larger Nemotron (nemotron-3-ultra-550b-a55b) on the same endpoint and the page names the model. A run can take a few minutes when the endpoint is busy.
+All runs are real. The Sentry-traced Haiku chats are stock aider 0.86.2 run in process by `sentry_aider.py` through an Anthropic-compatible gateway I run, which adds a fixed 91-token preamble and caches prompts; token counts are the API's usage as litellm reports it. The earlier Haiku chats went through the same gateway via the tracing proxy. The benchmark runs are unmodified aider, opencode and goose from their official installers, on {N['n_runs']} runs of Exercism exercises from Aider's polyglot benchmark, through NVIDIA's free endpoint for Nemotron 3.5 Lightning. Token counts come from the model endpoint's usage field, read back from Sentry spans. The live button runs the same model through the same free endpoint; if it gives no answer within 30 s, the run moves to a larger Nemotron (nemotron-3-ultra-550b-a55b) on the same endpoint and the page names the model. A run can take a few minutes when the endpoint is busy.
 
 ## Limits
 
-Two models, Python only, mostly one run per lane per task, twelve Haiku chats. The fix is tested on aider 0.86.2 and this Haiku setup only. Hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
+Two models, Python only, mostly one run per lane per task, twelve Haiku chats. The fix is tested on aider 0.86.2 and this Haiku setup only. In the proxy runs, hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern; `sentry_aider.py` labels them by the aider function that made the call instead. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 """)
