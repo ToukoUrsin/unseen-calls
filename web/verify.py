@@ -135,7 +135,7 @@ async def sweep(c):
     return {"environment": "sweep-2", "runs_on_page": len(want), "found_in_sentry": len(per), "lanes": lanes, "go_counting": gc}
 
 async def cached():
-    if TOKEN and (not CACHE or time.time() - CACHE["t"] > 300):
+    if TOKEN and (not CACHE or time.time() - CACHE["t"] > 60):
         try:
             v = await study()
             if v["stock"]["total"]["calls"]:
