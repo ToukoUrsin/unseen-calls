@@ -78,7 +78,7 @@ function liveButton() {
   b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones.") + insideLine(); b.textContent = "Run it again"; return; }
-  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + mname(LIVE_MODEL || REC_MODEL || "Nemotron") + " (NVIDIA's free API, reasoning off so a run takes about a minute). Each call lands here as it happens.";
+  else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + mname(LIVE_MODEL || REC_MODEL || "Nemotron") + " (NVIDIA's free API, reasoning off: a run usually takes 20 seconds to two minutes). Each call lands here as it happens.";
   else m.innerHTML = "This exercise links to web pages, which aider would paste in, so it only has recorded runs. To run one live, pick a link-free exercise: " + LIVE_TASKS.map(t => '<a href="?task=' + t + '" class="pick" data-t="' + t + '">' + t.replace(/-/g, " ") + "</a>").join(", ") + ".";
 }
 
@@ -249,7 +249,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Test cases passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
-    if (res.trace_id) h += "<div><span>Relay's trace in Sentry</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
+    if (res.trace_id) h += "<div><span>Relay's trace in Sentry (searchable a few minutes after the run)</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"trace/" + esc(res.trace_id) + "\">spans</a></b></div>";
     dl.innerHTML = h; row.appendChild(dl);
   }
   // shared hatch pattern
