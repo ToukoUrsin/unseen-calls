@@ -115,7 +115,7 @@ async def start(request):
 def begin(task):
     """Start a live run on one exercise, or join the one already going. Returns (http status, body)."""
     if not task: return 400, {"error": "give an exercise: POST {\"task\": \"<exercise>\"}, e.g. {\"task\": \"beer-song\"}"}
-    if not (EX / task / ".docs").exists(): return 400, {"error": "unknown exercise: " + task[:60], "live_exercises": sorted(p.name for p in EX.iterdir() if (p / ".docs").exists())}
+    if not (EX / task / ".docs").exists(): return 400, {"error": "not a live exercise: " + task[:60] + " (live runs use only exercises whose text links to no web page, since aider would fetch it; the others have recorded runs on the page)", "live_exercises": sorted(p.name for p in EX.iterdir() if (p / ".docs").exists())}
     day = time.strftime("%Y-%m-%d")
     if STATE["day"] != day: STATE.update(day=day, count=0)
     if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
