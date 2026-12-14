@@ -68,7 +68,6 @@ async def run_lane(rid, lane, task):
     try:
         p = await asyncio.create_subprocess_exec(*cmd, cwd=w, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         out, _ = await asyncio.wait_for(p.communicate(), RUN_TIMEOUT); rc = p.returncode
-        import re
         said = "|".join(re.findall(r"Tokens: [0-9.]+k? sent, [0-9.]+k? received", out.decode(errors="replace")))
     except asyncio.TimeoutError:
         p.kill(); rc = 124
@@ -80,7 +79,6 @@ async def run_lane(rid, lane, task):
                                              cwd=w, env={"PATH": os.environ.get("PATH", ""), "HOME": str(w)}, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try: res = (await asyncio.wait_for(t.communicate(), 60))[0].decode(errors="replace").strip().splitlines()[-1:] or [""]
     except asyncio.TimeoutError: t.kill(); res = ["timeout"]
-    import re
     np_ = int((re.search(r"(\d+) passed", res[0]) or [0, 0])[1]); nf = int((re.search(r"(\d+) (failed|error)", res[0]) or [0, 0])[1])
     info = dict(passed=nf == 0 and np_ > 0, tests_passed=np_, tests_failed=nf, test_line=res[0][-200:], exit_code=rc, harness_wall_s=wall, task=task, rep=0, self_report=said)
     async with httpx.AsyncClient() as c:
@@ -105,7 +103,8 @@ async def live_run(rid, task):
     try:
         m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
         q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=m or MODEL))
-        await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)
+        for lane, x in zip(LANES, await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)):
+            if isinstance(x, BaseException): print("lane crashed", lane, repr(x), flush=True); q.put_nowait(dict(type="end", harness=lane, run=rid, error=repr(x)[:200], in_tok=0, out_tok=0))
     finally:
         q.put_nowait(dict(type="done", t=time.time()))
         for lane in LANES: relay.LISTENERS.pop((lane, rid), None)
