@@ -6,7 +6,7 @@ OUT = pathlib.Path(__file__).resolve().parent.parent / "web" / "static" / "data"
 F = ["count()", "sum(gen_ai.usage.input_tokens)", "sum(gen_ai.usage.output_tokens)", "sum(gen_ai.cost.input_tokens)", "sum(gen_ai.cost.output_tokens)",
      "sum(gen_ai.usage.input_tokens.cached)", "sum(gen_ai.usage.input_tokens.cache_write)"]
 out = {}
-for name, envs in {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "rerun": ["sentry-aider-haiku-fix3"]}.items():
+for name, envs in {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "rerun": ["sentry-aider-haiku-fix3"], "clear": ["sentry-aider-haiku-clear"]}.items():
     p = {"field": F, "query": "span.op:gen_ai.chat", "dataset": "spans", "statsPeriod": "14d", "environment": envs}
     u = "https://sentry.io/api/0/organizations/touko-ursin/events/?" + urllib.parse.urlencode(p, doseq=True)
     d = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={"Authorization": "Bearer " + os.environ["SENTRY_AUTH_TOKEN"]})))["data"][0]

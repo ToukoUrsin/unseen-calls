@@ -14,7 +14,7 @@ import httpx
 ORG = os.environ.get("SENTRY_ORG", "touko-ursin"); PROJ = os.environ.get("SENTRY_PROJECT_ID", "4512580045701120")
 TOKEN = os.environ.get("SENTRY_READ_TOKEN")
 DATA = Path(__file__).parent / "static" / "data"
-RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry-aider-haiku-fix3"]}
+RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry-aider-haiku-fix3"], "clear": ["sentry-aider-haiku-clear"]}
 LIST_IN, LIST_OUT = 1.0, 5.0
 SITE = "https://hk-sentry-2026-12-02.fly.dev"
 CACHE = {}
@@ -53,12 +53,13 @@ async def study():
                 aider = p.get("wrapper_total") if run == "fix" else p.get("session_cost")
                 lst = a[1] / 1e6 * LIST_IN + a[2] / 1e6 * LIST_OUT
                 cl[cid] = {"calls": int(a[0]), "input_tokens": int(a[1]), "output_tokens": int(a[2]), "at_list_price": round(lst, 4), "sentry_cost_field": round(a[5], 4),
-                           "aider_printed": aider, "aider_line": p.get("wrapper_line") if run == "fix" else p.get("last_cost_line"), "aider_tokens_sent_printed": p.get("tokens_sent_printed"), "log": p.get("log")}
+                           "aider_printed": aider, "tasks_passed": p.get("tasks_passed"), "aider_line": p.get("wrapper_line") if run == "fix" else p.get("last_cost_line"), "aider_tokens_sent_printed": p.get("tokens_sent_printed"), "log": p.get("log")}
             tot = [sum(x[i] for x in chats.values()) for i in range(6)]
             out[run] = {"environments": envs, "chats": cl,
                         "total": {"calls": int(tot[0]), "input_tokens": int(tot[1]), "output_tokens": int(tot[2]), "at_list_price": round(tot[1] / 1e6 * LIST_IN + tot[2] / 1e6 * LIST_OUT, 2),
                                   "sentry_cost_field": round(tot[5], 2), "aider_printed": round(sum((c["aider_printed"] or 0) for c in cl.values()), 4),
                                   "aider_tokens_sent_printed": sum((c["aider_tokens_sent_printed"] or 0) for c in cl.values()),
+                                  "tasks_passed": sum((c["tasks_passed"] or 0) for c in cl.values()) if any(c["tasks_passed"] is not None for c in cl.values()) else None,
                                   "sentry_price_per_million_in": round(tot[3] / tot[1] * 1e6, 4) if tot[1] else None, "sentry_price_per_million_out": round(tot[4] / tot[2] * 1e6, 4) if tot[2] else None,
                                   "largest_chat_difference": round(max(abs((c["aider_printed"] or 0) - c["at_list_price"]) for c in cl.values()), 4) if cl else None},
                         "by_kind": {k: {"calls": int(a[0]), "input_tokens": int(a[1]), "output_tokens": int(a[2]), "at_list_price": round(a[1] / 1e6 * LIST_IN + a[2] / 1e6 * LIST_OUT, 2)} for k, a in kinds.items()}}
@@ -164,7 +165,8 @@ async def cached():
 def text(v):
     L = [f"Unseen calls: every number in the post, read from Sentry's API at {v['read_at']}", f"  ({v['source']})", ""]
     if v.get("note"): L += ["  NOTE: " + v["note"], ""]
-    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py")):
+    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py"), ("clear", "Same task lists, stock aider, typing /clear after each task")):
+        if run not in v: continue
         R = v[run]; T = R["total"]
         L += [f"{title}  (Sentry environments: {', '.join(R['environments'])})",
               f"  {'chat':<17}{'aider printed':>14}{'Sentry calls':>13}{'tokens in':>11}{'tokens out':>11}{'at list price':>14}{'Sentry cost field':>18}"]
@@ -173,7 +175,7 @@ def text(v):
         L += [f"  {'TOTAL':<17}{'$%.2f' % T['aider_printed']:>14}{T['calls']:>13}{T['input_tokens']:>11,}{T['output_tokens']:>11,}{'$%.2f' % T['at_list_price']:>14}{'$%.2f' % T['sentry_cost_field']:>18}",
               f"  aider's own 'Tokens: N sent' lines add up to {T['aider_tokens_sent_printed']:,}; Sentry recorded {T['input_tokens']:,} input tokens.",
               f"  Sentry's own price on these spans: ${T['sentry_price_per_million_in']}/M in, ${T['sentry_price_per_million_out']}/M out (Anthropic list: $1/M in, $5/M out)." + ("" if abs(T['sentry_cost_field'] - T['at_list_price']) < 0.01 else f" So Sentry's cost field reads ${T['sentry_cost_field']:.2f} where the same tokens at list price are ${T['at_list_price']:.2f}: the price differs, not the tokens (price history below)."),
-              f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}",
+              f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}" + (f"; tasks whose tests pass after the chat: {T['tasks_passed']} of 96" if T.get('tasks_passed') is not None else ""),
               "  By part of aider: " + ", ".join(f"{k} {b['calls']} calls ${b['at_list_price']:.2f}" for k, b in sorted(R["by_kind"].items())), ""]
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
     lr = v["live_runs"]

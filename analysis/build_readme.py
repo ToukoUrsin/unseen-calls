@@ -8,6 +8,8 @@ SH = json.load(open(os.path.join(DD, "sessions_haiku.json")))["all"]; SK = SH["b
 SS = json.load(open(os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry.json")))["all"]
 _fxp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sentry_fix.json")
 FXA = json.load(open(_fxp))["all"] if os.path.exists(_fxp) else None
+_CL = json.load(open(os.path.join(DD, "sessions_sentry_clear.json")))["all"]; _AP = json.load(open(os.path.join(DD, "aider_printed.json")))
+_CLP = sum(c.get("tasks_passed", 0) for c in _AP["clear"].values()); _FXP = sum(c.get("tasks_passed", 0) for c in _AP["fix"].values())
 FXT = (f" Through `fix/aider_counted.py` the same task lists print ${FXA['wrapper_said']:.2f}, and Sentry's token counts for those runs at list price come to ${FXA['list_usd']:.2f}." if FXA and FXA.get("wrapper_said") else "")
 FIXSEC = ("" if not FXA else f"""## The fix
 
@@ -17,6 +19,11 @@ The same {FXA['chats']} task lists through it, traced by Sentry (environment `se
 
     COUNT=--count-every-call SENTRY_ENV=sentry-aider-haiku-fix3 ROOT=... ./bench/study_sentry.sh
     python3 analysis/sessions_sentry.py sentry-aider-haiku-fix3 LOGS_DIR web/static/data/sessions_sentry_fix.json
+
+Cutting the hidden calls, rather than counting them: the same {FXA['chats']} task lists with stock aider and `/clear` typed after each task, so each task starts with an empty chat history (environment `sentry-aider-haiku-clear`). Sentry's token counts at list price come to **${_CL['list_usd']:.2f}** (against ${SS['sentry_cost_usd']:.2f} with the history kept), with {_CL['by_kind']['summary']['calls']:.0f} summary calls instead of {SS['by_kind']['summary']['calls']:.0f}; {_CLP} of 96 tasks pass, against {_FXP} in the wrapper run. aider printed ${_CL['aider_said_session_cost']:.2f}.
+
+    CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
+    python3 analysis/sessions_sentry.py sentry-aider-haiku-clear LOGS_DIR web/static/data/sessions_sentry_clear.json
 
 """)
 SX = json.load(open(os.path.join(DD, "sessions_haiku_fixed.json")))["all"]

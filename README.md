@@ -35,6 +35,11 @@ The same 12 task lists through it, traced by Sentry (environment `sentry-aider-h
     COUNT=--count-every-call SENTRY_ENV=sentry-aider-haiku-fix3 ROOT=... ./bench/study_sentry.sh
     python3 analysis/sessions_sentry.py sentry-aider-haiku-fix3 LOGS_DIR web/static/data/sessions_sentry_fix.json
 
+Cutting the hidden calls, rather than counting them: the same 12 task lists with stock aider and `/clear` typed after each task, so each task starts with an empty chat history (environment `sentry-aider-haiku-clear`). Sentry's token counts at list price come to **$4.08** (against $10.33 with the history kept), with 19 summary calls instead of 145; 61 of 96 tasks pass, against 57 in the wrapper run. aider printed $2.54.
+
+    CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
+    python3 analysis/sessions_sentry.py sentry-aider-haiku-clear LOGS_DIR web/static/data/sessions_sentry_clear.json
+
 ## Earlier runs
 
 The same twelve task lists also ran earlier through the tracing relay, before the in-process integration: [docs/earlier-proxy-runs.md](docs/earlier-proxy-runs.md).

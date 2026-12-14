@@ -4,8 +4,14 @@ import json, re, pathlib
 R = pathlib.Path(__file__).resolve().parent.parent / "runs"
 num = lambda s: float(s[:-1]) * 1000 if s.endswith("k") else float(s.replace(",", ""))
 out = {}
-for run, env in (("stock", "sentry-aider-haiku"), ("fix", "sentry-aider-haiku-fix3")):
+for run, env, lane in (("stock", "sentry-aider-haiku", "sentry-haiku"), ("fix", "sentry-aider-haiku-fix3", "sentry-haiku"), ("clear", "sentry-aider-haiku-clear", "sentry-haiku-clear")):
     chats = {}
+    # tests after each chat (bench/session_sentry.sh): rescore.txt where the end-of-chat check had to be rerun (the clear run's /tmp filled up and emptied its saved test files)
+    rf = next((R / env / n for n in ("rescore.txt", "results.txt") if (R / env / n).exists()), None)
+    passed = {}
+    for l in (rf.read_text().splitlines() if rf else []):
+        p = l.split(" ", 2)
+        if len(p) >= 2: passed.setdefault(p[0], []).append(len(p) == 3 and " passed" in p[2] and not re.search(r"failed|error", p[2]))
     for i in range(1, 13):
         t = (R / env / f"s{i}.out").read_text(errors="replace")
         costs = re.findall(r"Cost: \$[0-9.]+ message, \$([0-9.]+) session", t)
@@ -16,6 +22,7 @@ for run, env in (("stock", "sentry-aider-haiku"), ("fix", "sentry-aider-haiku-fi
              "summarization_failed_lines": len(re.findall(r"Summarization failed", t))}
         w = re.findall(r"Session cost counting every call: \$([0-9.]+)[^\n]*", t)
         if w: c["wrapper_line"] = re.search(r"Session cost counting every call: [^\n]*", t).group(0); c["wrapper_total"] = float(w[-1])
-        chats[f"sentry-haiku:s{i}"] = c
+        if passed.get(f"s{i}"): c["tasks_passed"] = sum(passed[f"s{i}"]); c["tasks"] = len(passed[f"s{i}"]); c["tests_log"] = f"runs/{env}/{rf.name}"
+        chats[f"{lane}:s{i}"] = c
     out[run] = chats
 print(json.dumps(out, indent=1))
