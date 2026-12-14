@@ -31,8 +31,10 @@ RUN_TIMEOUT = int(os.environ.get("LIVE_TIMEOUT", "240"))
 DAILY_CAP = int(os.environ.get("LIVE_DAILY_CAP", "300"))
 LIVE, STATE = {}, {"active": None, "day": None, "count": 0}
 
+_WARM = []
 class LocalOnly(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
+        if not _WARM: _WARM.append(1); asyncio.ensure_future(verify.cached())   # the first request after a cold start begins reading /verify's numbers from Sentry
         p = request.url.path
         if (p.startswith("/r/") or p.startswith("/end/")) and (request.client is None or request.client.host not in ("127.0.0.1", "::1")):
             return PlainTextResponse("not found", status_code=404)
@@ -238,9 +240,11 @@ async def inside_data(rid):
 
 import verify
 async def verify_page(request):
-    v = await verify.cached()
-    if request.query_params.get("format") == "json": return JSONResponse(v)
-    return PlainTextResponse(verify.text(v), headers={"Cache-Control": "no-store"})
+    if request.query_params.get("format") == "json": return JSONResponse(await verify.cached())
+    async def gen():   # a first line at once, so a cold start never looks like a hang
+        if not verify.CACHE.get("v"): yield "Reading every number from Sentry's API (a cold start takes about 15 s)...\n\n"
+        yield verify.text(await verify.cached())
+    return StreamingResponse(gen(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 async def verify_live(request):
     task = request.query_params.get("task", "beer-song")

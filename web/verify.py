@@ -39,8 +39,18 @@ async def study():
     out = {"read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": "Sentry API /organizations/%s/events/, dataset spans and errors, read at request time" % ORG,
            "list_price_per_million": {"input": LIST_IN, "output": LIST_OUT, "model": "claude-haiku-4-5-20251001"}}
     async with httpx.AsyncClient() as c:
+        # every independent Sentry read at once: a cold /verify used to take about a minute
+        T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
+        T_lv = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30))
+        T_oa = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sessions-openai"), ("field", "relay.call_kind"), ("field", "count()"),
+                              ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")]))
+        T_pr = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat gen_ai.request.model:claude-haiku-4-5-20251001"), ("field", "environment"),
+                              ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.output_tokens)"), ("field", "sum(gen_ai.cost.input_tokens)"), ("field", "sum(gen_ai.cost.output_tokens)"), ("field", "min(timestamp)"), ("field", "max(timestamp)")]))
+        pre = await asyncio.gather(*(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in envs] + [("field", f) for f in F_SPAN]) for envs in RUNS.values()),
+                                   sweep(c), aider_source(c))
+        RUN_ROWS = dict(zip(RUNS, pre[:len(RUNS)])); SWEEP, SRC = pre[len(RUNS)], pre[len(RUNS) + 1]
         for run, envs in RUNS.items():
-            rows = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in envs] + [("field", f) for f in F_SPAN])
+            rows = RUN_ROWS[run]
             chats, kinds = {}, {}
             for r in rows:
                 cid = r.get("gen_ai.conversation.id"); k = r.get("aider.call_kind") or "unlabelled"
@@ -64,9 +74,9 @@ async def study():
                                   "sentry_price_per_million_in": round(tot[3] / tot[1] * 1e6, 4) if tot[1] else None, "sentry_price_per_million_out": round(tot[4] / tot[2] * 1e6, 4) if tot[2] else None,
                                   "largest_chat_difference": round(max(abs((c["aider_printed"] or 0) - c["at_list_price"]) for c in cl.values()), 4) if cl else None},
                         "by_kind": {k: {"calls": int(a[0]), "input_tokens": int(a[1]), "output_tokens": int(a[2]), "at_list_price": round(a[1] / 1e6 * LIST_IN + a[2] / 1e6 * LIST_OUT, 2)} for k, a in kinds.items()}}
-        er = await events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")])
+        er = await T_er
         out["issue_3700_runtime_error"] = {r["environment"]: {"events": int(r["count()"]), "traces": int(r["count_unique(trace)"])} for r in er}
-        lv = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30)
+        lv = await T_lv
         conv = {}
         for r in lv:
             if r.get("gen_ai.conversation.id") and r.get("aider.call_kind"): conv.setdefault(r["gen_ai.conversation.id"], set()).add(r["aider.call_kind"])
@@ -78,10 +88,9 @@ async def study():
         try: ext["pypi_downloads_last_month"] = (await c.get("https://pypistats.org/api/packages/aider-chat/recent", timeout=20)).json()["data"]["last_month"]; ext["pypi_source"] = "https://pypistats.org/api/packages/aider-chat/recent"
         except Exception: ext["pypi_downloads_last_month"] = None
         out["aider_popularity_now"] = ext
-        out["nemotron_sweep"] = await sweep(c)
-        out["aider_source"] = await aider_source(c)
-        oa = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sessions-openai"), ("field", "relay.call_kind"), ("field", "count()"),
-                              ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")])
+        out["nemotron_sweep"] = SWEEP
+        out["aider_source"] = SRC
+        oa = await T_oa
         P_IN, P_CACHED, P_OUT = 0.40, 0.10, 1.60   # gpt-4.1-mini, OpenAI's price per million tokens
         kinds = {r.get("relay.call_kind") or "agent_step": {"calls": int(r["count()"]), "input_tokens": int(r["sum(gen_ai.usage.input_tokens)"] or 0), "cached_input_tokens": int(r["sum(gen_ai.usage.input_tokens.cached)"] or 0), "output_tokens": int(r["sum(gen_ai.usage.output_tokens)"] or 0)} for r in oa}
         for k in kinds.values():
@@ -92,8 +101,7 @@ async def study():
                                     "calls": sum(k["calls"] for k in kinds.values()), "hidden_calls": sum(k["calls"] for n, k in kinds.items() if n != "agent_step"),
                                     "at_list_price": round(sum(k["at_list_price"] for k in kinds.values()), 2), "at_openai_prices_with_cache": round(sum(k["at_openai_prices_with_cache"] for k in kinds.values()), 2),
                                     "aider_printed": so.get("aider_said_session_cost")}
-        pr = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat gen_ai.request.model:claude-haiku-4-5-20251001"), ("field", "environment"),
-                              ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.output_tokens)"), ("field", "sum(gen_ai.cost.input_tokens)"), ("field", "sum(gen_ai.cost.output_tokens)"), ("field", "min(timestamp)"), ("field", "max(timestamp)")])
+        pr = await T_pr
         out["sentry_price_history"] = sorted([{"environment": r["environment"], "first_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["min(timestamp)"])), "last_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["max(timestamp)"])),
                                                 "usd_per_million_in": round(r["sum(gen_ai.cost.input_tokens)"] / r["sum(gen_ai.usage.input_tokens)"] * 1e6, 4), "usd_per_million_out": round(r["sum(gen_ai.cost.output_tokens)"] / r["sum(gen_ai.usage.output_tokens)"] * 1e6, 4)}
                                                for r in pr if str(r.get("environment", "")).startswith("sentry-aider") and r.get("sum(gen_ai.usage.input_tokens)") and r.get("sum(gen_ai.usage.output_tokens)")], key=lambda x: x["first_span"])
@@ -150,8 +158,19 @@ async def sweep(c):
     gc = {lane: {"trace": t, "input_tokens": per[t][0], "hidden_input_tokens": per[t][1], "calls": per[t][2]} for t, (lane, task, res) in want.items() if task == "go-counting" and t in per}
     return {"environment": "sweep-2", "runs_on_page": len(want), "found_in_sentry": len(per), "lanes": lanes, "go_counting": gc}
 
+_RUNNING = {}
 async def cached():
-    if TOKEN and (not CACHE or time.time() - CACHE["t"] > 60):
+    """One read at a time: concurrent requests (and the warm-up at start) share it."""
+    if TOKEN and (not CACHE.get("v") or time.time() - CACHE["t"] > 60):
+        if "task" not in _RUNNING or _RUNNING["task"].done(): _RUNNING["task"] = asyncio.ensure_future(_refresh())
+        if not CACHE.get("v"): await asyncio.shield(_RUNNING["task"])   # nothing read yet: wait; else answer now (read_at says when) and refresh behind it
+    if CACHE.get("v"): return CACHE["v"]
+    snap = json.loads((DATA / "verify_snapshot.json").read_text())
+    snap["note"] = "Sentry's API did not answer just now (or no read token); this is the last saved answer, read at the time shown."
+    return snap
+
+async def _refresh():
+    if True:
         try:
             v = await study()
             if v["stock"]["total"]["calls"]:
