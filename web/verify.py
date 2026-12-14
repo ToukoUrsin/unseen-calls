@@ -65,7 +65,7 @@ async def study():
                         "by_kind": {k: {"calls": int(a[0]), "input_tokens": int(a[1]), "output_tokens": int(a[2]), "at_list_price": round(a[1] / 1e6 * LIST_IN + a[2] / 1e6 * LIST_OUT, 2)} for k, a in kinds.items()}}
         er = await events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")])
         out["issue_3700_runtime_error"] = {r["environment"]: {"events": int(r["count()"]), "traces": int(r["count_unique(trace)"])} for r in er}
-        lv = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()")], pages=30)
+        lv = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30)
         conv = {}
         for r in lv:
             if r.get("gen_ai.conversation.id") and r.get("aider.call_kind"): conv.setdefault(r["gen_ai.conversation.id"], set()).add(r["aider.call_kind"])
@@ -129,7 +129,7 @@ async def sweep(c):
     """The film's five-printer comparison: every run on the live page's recorded timetable (runs.json names its Sentry trace), read back from Sentry environment sweep-2."""
     runs = json.loads((DATA / "runs.json").read_text())["runs"]
     want = {x["result"]["trace_id"]: (lane, task, x["result"]) for task, v in runs.items() for lane, x in v.items() if (x.get("result") or {}).get("trace_id")}
-    rows = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sweep-2"), ("field", "trace"), ("field", "relay.call_kind"), ("field", "count()"), ("field", "sum(gen_ai.usage.input_tokens)")], pages=20)
+    rows = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sweep-2"), ("field", "trace"), ("field", "relay.call_kind"), ("field", "count()"), ("field", "sum(gen_ai.usage.input_tokens)"), ("sort", "trace")], pages=20)
     per = {}
     for r in rows:
         if r.get("trace") not in want: continue

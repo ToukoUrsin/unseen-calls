@@ -3,7 +3,7 @@ made each kind of model call. Writes web/static/data/live_stats.json.  SENTRY_AU
 import os, json, urllib.error, urllib.request, urllib.parse, pathlib, datetime
 OUT = pathlib.Path(__file__).resolve().parent.parent / "web" / "static" / "data" / "live_stats.json"
 def q(fields, query):
-    p = {"field": fields, "query": query, "dataset": "spans", "statsPeriod": "14d", "environment": "live-aider", "per_page": "100", "sampling": "HIGHEST_ACCURACY"}
+    p = {"field": fields, "query": query, "dataset": "spans", "statsPeriod": "14d", "environment": "live-aider", "per_page": "100", "sampling": "HIGHEST_ACCURACY", "sort": fields[0]}   # a stable order, or Sentry's cursor pages repeat and skip rows
     rows, cursor = [], None
     for _ in range(20):
         u = "https://sentry.io/api/0/organizations/touko-ursin/events/?" + urllib.parse.urlencode(p, doseq=True) + ("&cursor=" + cursor if cursor else "")
