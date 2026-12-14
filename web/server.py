@@ -180,7 +180,14 @@ async def get_trace(tid):
             m = re.search(r'<[^>]*cursor=([^&>]+)[^>]*>; rel="next"; results="true"', r.headers.get("link", ""))
             if not m: break
             cursor = m.group(1)
-    out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans,
+        errors = []
+        try:
+            r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=[("dataset", "errors"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid}"),
+                            ("field", "title"), ("field", "issue"), ("field", "count()")], headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+            if r.status_code == 200: errors = [{"title": e.get("title"), "issue": e.get("issue"), "events": e.get("count()")} for e in r.json().get("data", [])]
+        except Exception:
+            pass
+    out = {"source": "Sentry API, events endpoint, dataset spans, project agent-traces", "trace_id": tid, "spans": spans, "errors": errors,
            "note": "No spans for this id. A run that just ended can take up to about five minutes to become searchable in Sentry." if not spans else None}
     if spans: TRACE_CACHE[tid] = (time.time(), out); return 200, out
     if snap.exists():  # Sentry keeps spans for 30 days; recorded runs keep a copy of its answer
@@ -250,6 +257,8 @@ async def trace_page(request):
             f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
     tiles = ("<div class=tiles>" + f"<div><b class=red>{hid + hz}</b><span>hidden model {'call' if hid + hz == 1 else 'calls'}</span></div><div><b>{hin:,}</b><span>of {tin:,} input tokens in them</span></div>"
              + (f"<div><b>${cost:.2f}</b><span>Sentry's cost, ${hcost:.2f} hidden</span></div>" if cost >= 0.01 else (f"<div><b>${cost:.4f}</b><span>Sentry's cost, ${hcost:.4f} hidden</span></div>" if cost else "")) + "</div>") if rows else ""
+    errs = j.get("errors") or []
+    head += ("<p class=errs><b>Errors Sentry filed on this trace:</b> " + "; ".join(f"{_h(e['title'])} ({_h(e['issue'])}, {e['events']} {'event' if e['events'] == 1 else 'events'})" for e in errs) + "</p>") if errs else ""
     body = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)} · Unseen calls</title>"
             "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}td:nth-child(2),th:nth-child(2),td:nth-child(3),th:nth-child(3){text-align:left}.tiles{display:flex;flex-wrap:wrap;gap:10px 28px;margin:18px 0 8px}.tiles div{display:flex;flex-direction:column}.tiles b{font:600 1.9rem/1.1 var(--cond)}.tiles span{font-size:.82rem;color:var(--ink-2)}.tid{font:400 .8rem var(--mono);color:var(--ink-2)}@media(max-width:600px){th:first-child,td:first-child{display:none}.tl{word-break:normal;overflow-wrap:anywhere}}</style>"
             f"<main><p><a href='../'>Unseen calls</a></p><h1>The spans Sentry stored for one run</h1><p class=tid>Sentry trace {_h(tid)}</p>{tiles}{head}"
