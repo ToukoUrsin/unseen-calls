@@ -141,7 +141,7 @@ async def sweep(c):
         L = lanes.setdefault(lane, {"runs": 0, "calls": 0, "input_tokens": 0, "hidden_input_tokens": 0, "hidden_by_kind": {}, "per_run": [], "same_as_page": 0})
         a = per[t]
         for k, n in a[3].items(): L["hidden_by_kind"][k] = L["hidden_by_kind"].get(k, 0) + n
-        L["runs"] += 1; L["calls"] += a[2]; L["input_tokens"] += a[0]; L["hidden_input_tokens"] += a[1]; L["per_run"].append(a[0]); L["same_as_page"] += a[0] == res.get("in_tok")
+        L["runs"] += 1; L["solved"] = L.get("solved", 0) + (1 if res.get("passed") else 0); L["calls"] += a[2]; L["input_tokens"] += a[0]; L["hidden_input_tokens"] += a[1]; L["per_run"].append(a[0]); L["same_as_page"] += a[0] == res.get("in_tok")
     for L in lanes.values():
         L["hidden_share"] = round(L["hidden_input_tokens"] / L["input_tokens"], 3) if L["input_tokens"] else 0.0
         L["median_input_tokens_per_run"] = int(statistics.median(L.pop("per_run")))
@@ -183,11 +183,11 @@ def text(v):
         L += ["Sentry's own price for claude-haiku-4-5-20251001, per environment, in time order (UTC; cost fields divided by token counts):"] + [f"  {x['first_span']} to {x['last_span']}  {x['environment']:<26} ${x['usd_per_million_in']}/M in, ${x['usd_per_million_out']}/M out" for x in ph] + [""]
     s = v.get("nemotron_sweep")
     if s:
-        L += [f"Nemotron study, read back from Sentry environment {s['environment']} ({s['found_in_sentry']} of the {s['runs_on_page']} recorded runs on the live page; the film's five printers)",
-              f"  {'lane':<11}{'runs':>6}{'calls':>7}{'input tokens':>14}{'hidden':>9}{'median per run':>16}{'same as page':>14}"]
+        L += [f"Nemotron study, read back from Sentry environment {s['environment']} ({s['found_in_sentry']} of the {s['runs_on_page']} recorded runs on the live page; the film's five printers; 'solved' is each run's test result as recorded on the page)",
+              f"  {'lane':<11}{'runs':>6}{'solved':>8}{'calls':>7}{'input tokens':>14}{'hidden':>9}{'median per run':>16}{'same as page':>14}"]
         for k in ("bare", "aider", "aider-fix", "opencode", "goose"):
             if k in s["lanes"]:
-                x = s["lanes"][k]; L.append(f"  {k:<11}{x['runs']:>6}{x['calls']:>7}{x['input_tokens']:>14,}{x['hidden_share']:>9.1%}{x['median_input_tokens_per_run']:>16,}{x['same_as_page']:>14}")
+                x = s["lanes"][k]; L.append(f"  {k:<11}{x['runs']:>6}{x.get('solved', 0):>8}{x['calls']:>7}{x['input_tokens']:>14,}{x['hidden_share']:>9.1%}{x['median_input_tokens_per_run']:>16,}{x['same_as_page']:>14}")
         L += ["  Hidden tokens by kind of call: " + "; ".join(f"{k}: " + ", ".join(f"{kk} {vv:,}" for kk, vv in sorted(x.get('hidden_by_kind', {}).items())) for k, x in s["lanes"].items() if x.get("hidden_by_kind"))]
         g = s["go_counting"]
         if "bare" in g and "aider" in g:
