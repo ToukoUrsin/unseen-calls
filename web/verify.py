@@ -172,7 +172,7 @@ def text(v):
             L.append(f"  {cid:<17}{('$%.4f' % c['aider_printed']) if c['aider_printed'] is not None else '-':>14}{c['calls']:>13}{c['input_tokens']:>11,}{c['output_tokens']:>11,}{'$%.4f' % c['at_list_price']:>14}{'$%.4f' % c['sentry_cost_field']:>18}")
         L += [f"  {'TOTAL':<17}{'$%.2f' % T['aider_printed']:>14}{T['calls']:>13}{T['input_tokens']:>11,}{T['output_tokens']:>11,}{'$%.2f' % T['at_list_price']:>14}{'$%.2f' % T['sentry_cost_field']:>18}",
               f"  aider's own 'Tokens: N sent' lines add up to {T['aider_tokens_sent_printed']:,}; Sentry recorded {T['input_tokens']:,} input tokens.",
-              f"  Sentry's own price on these spans: ${T['sentry_price_per_million_in']}/M in, ${T['sentry_price_per_million_out']}/M out (Anthropic list: $1/M in, $5/M out).",
+              f"  Sentry's own price on these spans: ${T['sentry_price_per_million_in']}/M in, ${T['sentry_price_per_million_out']}/M out (Anthropic list: $1/M in, $5/M out)." + ("" if abs(T['sentry_cost_field'] - T['at_list_price']) < 0.01 else f" So Sentry's cost field reads ${T['sentry_cost_field']:.2f} where the same tokens at list price are ${T['at_list_price']:.2f}: the price differs, not the tokens (price history below)."),
               f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}",
               "  By part of aider: " + ", ".join(f"{k} {b['calls']} calls ${b['at_list_price']:.2f}" for k, b in sorted(R["by_kind"].items())), ""]
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]

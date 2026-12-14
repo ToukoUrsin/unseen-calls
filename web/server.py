@@ -48,7 +48,9 @@ async def run_lane(rid, lane, task):
     s = task.replace("-", "_"); w = Path(f"/tmp/live/{rid}/{lane}"); shutil.copytree(EX / task, w, ignore=shutil.ignore_patterns(".meta"))   # no reference solution in the workspace
     (w / ".prompt.txt").write_text(prompt_for(w, task))
     base = f"http://127.0.0.1:{PORT}/r/{lane}/{rid}/v1"
-    env = dict(os.environ, HOME=str(w.parent / ("home-" + lane)), OPENAI_API_KEY="local", PYTHONUNBUFFERED="1")
+    # no secrets for the agents or for the code they write: only the DSN (public by design) and the local relay
+    env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD", k)}
+    env.update(HOME=str(w.parent / ("home-" + lane)), OPENAI_API_KEY="local", PYTHONUNBUFFERED="1")
     if lane == "bare":
         cmd = [sys.executable, str(HERE / "bare.py"), base, MODEL, f"{s}.py", f"{s}_test.py", ".prompt.txt"]
     else:
@@ -75,7 +77,7 @@ async def run_lane(rid, lane, task):
     wall = round(time.time() - t0)
     (w / f"{s}_test.py").write_bytes(orig)
     t = await asyncio.create_subprocess_exec(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"{s}_test.py",
-                                             cwd=w, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+                                             cwd=w, env={"PATH": os.environ.get("PATH", ""), "HOME": str(w)}, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
     try: res = (await asyncio.wait_for(t.communicate(), 60))[0].decode(errors="replace").strip().splitlines()[-1:] or [""]
     except asyncio.TimeoutError: t.kill(); res = ["timeout"]
     import re

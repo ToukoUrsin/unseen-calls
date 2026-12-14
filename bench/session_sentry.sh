@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One stock aider chat session (several tasks, one after another), traced in process by sentry_aider.py. Args: SESSION_ID TASK...
-# Env: SENTRY_DSN, SENTRY_ENV, ANTHROPIC_API_BASE/ANTHROPIC_API_KEY (or the provider aider uses), PY (python with aider + sentry-sdk), COUNT=--count-every-call for the fixed count.
+# Env: SENTRY_DSN, SENTRY_ENV, CLEAR=1 to type /clear after each task (a fresh chat history per task), PG (polyglot-benchmark checkout, default /tmp/pg), ANTHROPIC_API_BASE/ANTHROPIC_API_KEY (or the provider aider uses), PY (python with aider + sentry-sdk), COUNT=--count-every-call for the fixed count.
 set -u
 HERE=$(cd "$(dirname "$0")" && pwd)
 S=$1; shift
@@ -8,11 +8,11 @@ ROOT=${ROOT:-$(cd "$(dirname "$0")" && pwd)/sess}; W=$ROOT/work/$S; rm -rf $W; m
 git init -q; git config user.email bench@example.invalid; git config user.name bench; git config index.version 2; git config commit.gpgsign false; git config core.hooksPath /dev/null
 : > turns.txt
 for t in "$@"; do s=${t//-/_}
-  mkdir -p $t; cp -r /tmp/pg/python/exercises/practice/$t/. $t/
+  mkdir -p $t; cp -r ${PG:-/tmp/pg}/python/exercises/practice/$t/. $t/
   { echo "/add $t/$s.py"; echo "/read-only $t/${s}_test.py $t/.docs/instructions.md"
     echo "Implement $t/$s.py so the tests in $t/${s}_test.py pass, following $t/.docs/instructions.md. Do not change the test file. Use only the Python standard library."
     echo "/test timeout 300 python3 -m pytest -q -p no:cacheprovider $t/${s}_test.py"
-    echo "/drop"; } >> turns.txt
+    echo "/drop"; [ -n "${CLEAR:-}" ] && echo "/clear"; } >> turns.txt
 done
 mv turns.txt ../turns-$S.txt
 git add -A; git commit -qm "exercises" || echo COMMIT_FAILED

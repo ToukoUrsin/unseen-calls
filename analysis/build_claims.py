@@ -13,7 +13,7 @@ SR = json.loads((D / "sentry_rates.json").read_text()) if (D / "sentry_rates.jso
 f = lambda x: f"{x:,.0f}"
 d2 = lambda x: "$" + f"{x:.2f}"
 d4 = lambda x: "$" + f"{x:.4f}"
-h = lambda s: html.escape(str(s))
+h = lambda s: html.escape(str(s), quote=False)   # apostrophes stay plain, so the page also reads cleanly as raw HTML
 T = lambda tid, label=None: f"<a href='trace/{tid}'>{h(label or 'spans')}</a>" if tid else ""
 out = []
 def sec(title, body): out.append(f"<section><h2>{h(title)}</h2>{body}</section>")
