@@ -78,6 +78,18 @@ async def study():
         out["aider_popularity_now"] = ext
         out["nemotron_sweep"] = await sweep(c)
         out["aider_source"] = await aider_source(c)
+        oa = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sessions-openai"), ("field", "relay.call_kind"), ("field", "count()"),
+                              ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")])
+        P_IN, P_CACHED, P_OUT = 0.40, 0.10, 1.60   # gpt-4.1-mini, OpenAI's price per million tokens
+        kinds = {r.get("relay.call_kind") or "agent_step": {"calls": int(r["count()"]), "input_tokens": int(r["sum(gen_ai.usage.input_tokens)"] or 0), "cached_input_tokens": int(r["sum(gen_ai.usage.input_tokens.cached)"] or 0), "output_tokens": int(r["sum(gen_ai.usage.output_tokens)"] or 0)} for r in oa}
+        for k in kinds.values():
+            k["at_list_price"] = round((k["input_tokens"] * P_IN + k["output_tokens"] * P_OUT) / 1e6, 4)
+            k["at_openai_prices_with_cache"] = round(((k["input_tokens"] - k["cached_input_tokens"]) * P_IN + k["cached_input_tokens"] * P_CACHED + k["output_tokens"] * P_OUT) / 1e6, 4)
+        so = json.loads((DATA / "sessions_openai.json").read_text())["all"]
+        out["openai_no_gateway"] = {"environment": "sessions-openai", "model": "gpt-4.1-mini", "price_per_million": {"input": P_IN, "cached_input": P_CACHED, "output": P_OUT}, "by_kind": kinds,
+                                    "calls": sum(k["calls"] for k in kinds.values()), "hidden_calls": sum(k["calls"] for n, k in kinds.items() if n != "agent_step"),
+                                    "at_list_price": round(sum(k["at_list_price"] for k in kinds.values()), 2), "at_openai_prices_with_cache": round(sum(k["at_openai_prices_with_cache"] for k in kinds.values()), 2),
+                                    "aider_printed": so.get("aider_said_session_cost")}
         pr = await events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat gen_ai.request.model:claude-haiku-4-5-20251001"), ("field", "environment"),
                               ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.output_tokens)"), ("field", "sum(gen_ai.cost.input_tokens)"), ("field", "sum(gen_ai.cost.output_tokens)"), ("field", "min(timestamp)"), ("field", "max(timestamp)")])
         out["sentry_price_history"] = sorted([{"environment": r["environment"], "first_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["min(timestamp)"])), "last_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["max(timestamp)"])),
@@ -90,7 +102,9 @@ SOURCE_CHECKS = [("models.py", 327, 327, "every model starts with a 1,024-token 
                  ("repo.py", 361, 361, "the commit message writer calls simple_send_with_retries"),
                  ("history.py", 116, 116, "the chat summarizer calls simple_send_with_retries"),
                  ("models.py", 1044, 1049, "simple_send_with_retries returns the reply's text and drops its usage"),
-                 ("coders/base_coder.py", 2016, 2019, "without usage on a streamed reply, aider estimates the tokens itself")]
+                 ("coders/base_coder.py", 2016, 2019, "without usage on a streamed reply, aider estimates the tokens itself"),
+                 ("args.py", 185, 191, "the weak model is documented as the one for commit messages and chat history summarization"),
+                 ("args.py", 233, 237, "prompt caching is off unless you ask for it")]
 
 async def aider_source(c):
     """The aider lines the post cites, fetched from GitHub at v0.86.2, and the maintainer's comment on #2468."""
@@ -179,6 +193,11 @@ def text(v):
         if "bare" in g and "aider" in g:
             L += [f"  Heaviest exercise, go-counting: bare model {g['bare']['input_tokens']:,} input tokens, aider {g['aider']['input_tokens']:,} ({g['aider']['hidden_input_tokens']:,} in summaries). Traces: {SITE}/trace/{g['bare']['trace']}  {SITE}/trace/{g['aider']['trace']}"]
         L.append("")
+    o = v.get("openai_no_gateway")
+    if o:
+        L += [f"No gateway: the same task lists on {o['model']}, straight to OpenAI's API through the tracing relay (Sentry environment {o['environment']}):",
+              f"  {o['calls']} model calls, {o['hidden_calls']} of them commit messages and summaries; aider printed ${o['aider_printed']:.2f}; the calls come to ${o['at_list_price']:.2f} at OpenAI's list price and ${o['at_openai_prices_with_cache']:.2f} with OpenAI's automatic prompt caching priced in.",
+              "  " + "; ".join(f"{n}: {k['calls']} calls, {k['input_tokens']:,} in ({k['cached_input_tokens']:,} cached), {k['output_tokens']:,} out" for n, k in sorted(o["by_kind"].items())), ""]
     src = v.get("aider_source")
     if src:
         L += ["aider's own source at v0.86.2, fetched from GitHub now (the lines the post cites):"]
