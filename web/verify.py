@@ -198,6 +198,16 @@ def text(v):
         L += [f"No gateway: the same task lists on {o['model']}, straight to OpenAI's API through the tracing relay (Sentry environment {o['environment']}):",
               f"  {o['calls']} model calls, {o['hidden_calls']} of them commit messages and summaries; aider printed ${o['aider_printed']:.2f}; the calls come to ${o['at_list_price']:.2f} at OpenAI's list price and ${o['at_openai_prices_with_cache']:.2f} with OpenAI's automatic prompt caching priced in.",
               "  " + "; ".join(f"{n}: {k['calls']} calls, {k['input_tokens']:,} in ({k['cached_input_tokens']:,} cached), {k['output_tokens']:,} out" for n, k in sorted(o["by_kind"].items())), ""]
+    for fn, title in (("tokenizer_check.json", "Why aider counts its answers low (saved run of analysis/tokenizer_check.py; rerun it with your own Anthropic key, count_tokens is free)"),
+                      ("gateway_check.json", "My gateway against Anthropic's own count (saved run of analysis/gateway_check.py)")):
+        try: t = json.loads((DATA / fn).read_text())
+        except Exception: continue
+        L.append(title + ":")
+        if "total" in t:
+            L += [f"  aider's estimate {t['total']['aider_estimate']:,} tokens, Anthropic count_tokens {t['total']['anthropic_count']:,} ({t['total']['anthropic_per_aider']}x) on aider's prompts and {len(t['rows']) - 4} exercises' files"]
+        else:
+            L += [f"  {r['copies']}x text: Anthropic count_tokens {r['anthropic_count_tokens']:,}, gateway reported {r['gateway_reported_input']:,} (+{r['difference']}, the preamble)" for r in t["rows"]]
+        L.append("")
     src = v.get("aider_source")
     if src:
         L += ["aider's own source at v0.86.2, fetched from GitHub now (the lines the post cites):"]
