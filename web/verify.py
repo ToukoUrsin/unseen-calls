@@ -118,13 +118,16 @@ async def sweep(c):
     per = {}
     for r in rows:
         if r.get("trace") not in want: continue
-        n = int(r.get("sum(gen_ai.usage.input_tokens)") or 0); hid = (r.get("relay.call_kind") or "agent_step") != "agent_step"
-        a = per.setdefault(r["trace"], [0, 0, 0]); a[0] += n; a[1] += n if hid else 0; a[2] += int(r.get("count()") or 0)
+        n = int(r.get("sum(gen_ai.usage.input_tokens)") or 0); kind = r.get("relay.call_kind") or "agent_step"; hid = kind != "agent_step"
+        a = per.setdefault(r["trace"], [0, 0, 0, {}]); a[0] += n; a[1] += n if hid else 0; a[2] += int(r.get("count()") or 0)
+        if hid: a[3][kind] = a[3].get(kind, 0) + n
     lanes = {}
     for t, (lane, task, res) in want.items():
         if t not in per: continue
-        L = lanes.setdefault(lane, {"runs": 0, "calls": 0, "input_tokens": 0, "hidden_input_tokens": 0, "per_run": [], "same_as_page": 0})
-        a = per[t]; L["runs"] += 1; L["calls"] += a[2]; L["input_tokens"] += a[0]; L["hidden_input_tokens"] += a[1]; L["per_run"].append(a[0]); L["same_as_page"] += a[0] == res.get("in_tok")
+        L = lanes.setdefault(lane, {"runs": 0, "calls": 0, "input_tokens": 0, "hidden_input_tokens": 0, "hidden_by_kind": {}, "per_run": [], "same_as_page": 0})
+        a = per[t]
+        for k, n in a[3].items(): L["hidden_by_kind"][k] = L["hidden_by_kind"].get(k, 0) + n
+        L["runs"] += 1; L["calls"] += a[2]; L["input_tokens"] += a[0]; L["hidden_input_tokens"] += a[1]; L["per_run"].append(a[0]); L["same_as_page"] += a[0] == res.get("in_tok")
     for L in lanes.values():
         L["hidden_share"] = round(L["hidden_input_tokens"] / L["input_tokens"], 3) if L["input_tokens"] else 0.0
         L["median_input_tokens_per_run"] = int(statistics.median(L.pop("per_run")))
@@ -171,6 +174,7 @@ def text(v):
         for k in ("bare", "aider", "aider-fix", "opencode", "goose"):
             if k in s["lanes"]:
                 x = s["lanes"][k]; L.append(f"  {k:<11}{x['runs']:>6}{x['calls']:>7}{x['input_tokens']:>14,}{x['hidden_share']:>9.1%}{x['median_input_tokens_per_run']:>16,}{x['same_as_page']:>14}")
+        L += ["  Hidden tokens by kind of call: " + "; ".join(f"{k}: " + ", ".join(f"{kk} {vv:,}" for kk, vv in sorted(x.get('hidden_by_kind', {}).items())) for k, x in s["lanes"].items() if x.get("hidden_by_kind"))]
         g = s["go_counting"]
         if "bare" in g and "aider" in g:
             L += [f"  Heaviest exercise, go-counting: bare model {g['bare']['input_tokens']:,} input tokens, aider {g['aider']['input_tokens']:,} ({g['aider']['hidden_input_tokens']:,} in summaries). Traces: {SITE}/trace/{g['bare']['trace']}  {SITE}/trace/{g['aider']['trace']}"]
