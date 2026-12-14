@@ -16,7 +16,8 @@ for t in "$@"; do s=${t//-/_}
 done
 mv turns.txt ../turns-$S.txt
 git add -A; git commit -qm "exercises" || echo COMMIT_FAILED
-for t in "$@"; do cp $t/${t//-/_}_test.py /tmp/orig_${S}_$t; done
+T=${TMPDIR:-/tmp}
+for t in "$@"; do cp $t/${t//-/_}_test.py $T/orig_${S}_$t; done
 LANE=${LANE:-sentry-haiku}
 t0=$(date +%s)
 SENTRY_SESSION_NAME="aider chat $S" SENTRY_CONVERSATION_ID="$LANE:$S" timeout 5400 ${PY:-python3} $HERE/../sentry_aider.py ${COUNT:-} --model ${MODEL:-anthropic/claude-haiku-4-5-20251001} \
@@ -24,7 +25,7 @@ SENTRY_SESSION_NAME="aider chat $S" SENTRY_CONVERSATION_ID="$LANE:$S" timeout 54
 rc=$?; t1=$(date +%s)
 np=0; nf=0; pt=0; mod=0
 for t in "$@"; do s=${t//-/_}
-  cmp -s $t/${s}_test.py /tmp/orig_${S}_$t || { mod=$((mod+1)); cp /tmp/orig_${S}_$t $t/${s}_test.py; }
+  cmp -s $t/${s}_test.py $T/orig_${S}_$t || { mod=$((mod+1)); cp $T/orig_${S}_$t $t/${s}_test.py; }
   r=$(cd $t && timeout 120 python3 -m pytest -q -p no:cacheprovider ${s}_test.py 2>&1 | tail -1)
   a=$(echo "$r" | grep -oE '[0-9]+ passed' | grep -oE '[0-9]+'); b=$(echo "$r" | grep -oE '[0-9]+ (failed|error)' | grep -oE '^[0-9]+' | head -1)
   a=${a:-0}; b=${b:-0}; np=$((np+a)); nf=$((nf+b)); [ $b = 0 ] && [ $a -gt 0 ] && pt=$((pt+1))

@@ -10,6 +10,9 @@ _fxp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sen
 FXA = json.load(open(_fxp))["all"] if os.path.exists(_fxp) else None
 _CL = json.load(open(os.path.join(DD, "sessions_sentry_clear.json")))["all"]; _AP = json.load(open(os.path.join(DD, "aider_printed.json")))
 _CLP = sum(c.get("tasks_passed", 0) for c in _AP["clear"].values()); _FXP = sum(c.get("tasks_passed", 0) for c in _AP["fix"].values())
+_S2 = json.load(open(os.path.join(DD, "sessions_sentry_r2.json")))["all"]; _C2 = json.load(open(os.path.join(DD, "sessions_sentry_clear_r2.json")))["all"]
+_LP = lambda a_: sum(v["in_tok"] / 1e6 + 5 * v["out_tok"] / 1e6 for v in a_["by_kind"].values())
+_S2P = sum(c.get("tasks_passed", 0) for c in _AP["stock2"].values()); _C2P = sum(c.get("tasks_passed", 0) for c in _AP["clear2"].values())
 FXT = (f" Through `fix/aider_counted.py` the same task lists print ${FXA['wrapper_said']:.2f}, and Sentry's token counts for those runs at list price come to ${FXA['list_usd']:.2f}." if FXA and FXA.get("wrapper_said") else "")
 FIXSEC = ("" if not FXA else f"""## The fix
 
@@ -20,7 +23,7 @@ The same {FXA['chats']} task lists through it, traced by Sentry (environment `se
     COUNT=--count-every-call SENTRY_ENV=sentry-aider-haiku-fix3 ROOT=... ./bench/study_sentry.sh
     python3 analysis/sessions_sentry.py sentry-aider-haiku-fix3 LOGS_DIR web/static/data/sessions_sentry_fix.json
 
-Cutting the hidden calls, rather than counting them: the same {FXA['chats']} task lists with stock aider and `/clear` typed after each task, so each task starts with an empty chat history (environment `sentry-aider-haiku-clear`). Sentry's token counts at list price come to **${_CL['list_usd']:.2f}** (against ${SS['sentry_cost_usd']:.2f} with the history kept), with {_CL['by_kind']['summary']['calls']:.0f} summary calls instead of {SS['by_kind']['summary']['calls']:.0f}; {_CLP} of 96 tasks pass, against {_FXP} in the wrapper run. aider printed ${_CL['aider_said_session_cost']:.2f}.
+Cutting the hidden calls, rather than counting them: the same {FXA['chats']} task lists with stock aider and `/clear` typed after each task, so each task starts with an empty chat history (environment `sentry-aider-haiku-clear`). Sentry's token counts at list price come to **${_CL['list_usd']:.2f}** (against ${SS['sentry_cost_usd']:.2f} with the history kept), with {_CL['by_kind']['summary']['calls']:.0f} summary calls instead of {SS['by_kind']['summary']['calls']:.0f}; {_CLP} of 96 tasks pass, against {_FXP} in the wrapper run. aider printed ${_CL['aider_said_session_cost']:.2f}. Second runs of both (environments `sentry-aider-haiku-r2` and `sentry-aider-haiku-clear-r2`): stock aider printed ${_S2['aider_said_session_cost']:.2f} for ${_LP(_S2):.2f} of Sentry's tokens with {_S2P} of 96 tasks passing; with `/clear`, ${_C2['aider_said_session_cost']:.2f} for ${_LP(_C2):.2f} with {_C2P} passing. Every run side by side: the claims page.
 
     CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
     python3 analysis/sessions_sentry.py sentry-aider-haiku-clear LOGS_DIR web/static/data/sessions_sentry_clear.json

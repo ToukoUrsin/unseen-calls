@@ -4,7 +4,8 @@ import json, re, pathlib
 R = pathlib.Path(__file__).resolve().parent.parent / "runs"
 num = lambda s: float(s[:-1]) * 1000 if s.endswith("k") else float(s.replace(",", ""))
 out = {}
-for run, env, lane in (("stock", "sentry-aider-haiku", "sentry-haiku"), ("fix", "sentry-aider-haiku-fix3", "sentry-haiku"), ("clear", "sentry-aider-haiku-clear", "sentry-haiku-clear")):
+for run, env, lane in (("stock", "sentry-aider-haiku", "sentry-haiku"), ("fix", "sentry-aider-haiku-fix3", "sentry-haiku"), ("clear", "sentry-aider-haiku-clear", "sentry-haiku-clear"),
+                       ("stock2", "sentry-aider-haiku-r2", "sentry-haiku-r2"), ("clear2", "sentry-aider-haiku-clear-r2", "sentry-haiku-clear-r2")):
     chats = {}
     # tests after each chat (bench/session_sentry.sh): rescore.txt where the end-of-chat check had to be rerun (the clear run's /tmp filled up and emptied its saved test files)
     rf = next((R / env / n for n in ("rescore.txt", "results.txt") if (R / env / n).exists()), None)
