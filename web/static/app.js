@@ -86,7 +86,9 @@ function insideLine() {
   const j = LV && LV.inside; if (!j) return LV && LV.done && !LV.lost ? " <span class=\"cap\">Waiting for Sentry's record from inside aider…</span>" : "";
   const k = j.calls_by_kind || {}, n = Object.values(k).reduce((a, b) => a + b, 0), hid = n - (k.answer || 0);
   return " Inside aider, Sentry's LiteLLM integration recorded <b>" + n + "</b> model " + (n === 1 ? "call" : "calls") + ": " + (k.answer || 0) + " for your answer, <b class=\"red\">" + (k["commit message"] || 0) + "</b> commit " + ((k["commit message"] || 0) === 1 ? "message" : "messages") + ", <b class=\"red\">" + (k.summary || 0) + "</b> " + ((k.summary || 0) === 1 ? "summary" : "summaries") + (j.trace_id ? " (<a href=\"trace/" + esc(j.trace_id) + "\">spans</a>)" : "") + "." +
-    ((j.errors || []).some(e => /futures after shutdown/.test(e.title || "")) ? " Sentry also filed the error behind aider issue #3700 on this run's trace: <b>RuntimeError: cannot schedule new futures after shutdown</b>, the summary aider asked for at quit and threw away. The same failure stops LiteLLM's callbacks, so those quit-time calls reach Sentry without token counts, and Sentry's token total for this run comes out lower than the stream above." : "");
+    ((j.errors || []).some(e => /futures after shutdown/.test(e.title || "")) ? " Sentry also filed the error behind aider issue #3700 on this run's trace: <b>RuntimeError: cannot schedule new futures after shutdown</b>, the summary aider asked for at quit and threw away. The same failure stops LiteLLM's callbacks, so those quit-time calls reach Sentry without token counts, and Sentry's token total for this run comes out lower than the stream above." : "") +
+    (() => { const r = LV.runs && LV.runs.aider, rel = r && r.result && r.result.in_tok, s = j.input_tokens;
+      return rel && s && Math.abs(rel - s) > 0.02 * rel ? " Input tokens for aider on this run: Sentry <b>" + fmtN(s) + "</b>, the relay <b>" + fmtN(rel) + "</b>; the " + fmtN(Math.abs(rel - s)) + " between them are in calls whose spans carry no token counts." : ""; })();
 }
 
 function insideFetch(rid, tries) {
@@ -103,7 +105,7 @@ function livePayoff() {
   const hid = r.calls.filter(c => c.hidden), hidTok = hid.reduce((s, c) => s + (c.inp || 0), 0);
   const traced = r.result.in_tok || r.calls.reduce((s, c) => s + (c.inp || 0), 0), said = r.result.self_sent;
   if (!hid.length) return "This time aider made no hidden call. ";
-  return (said ? "aider told you " + kfmt(said) + " tokens sent. The tracing proxy counted " + kfmt(traced) + ". " : "The tracing proxy counted " + kfmt(traced) + " tokens from aider. ") +
+  return (said ? "aider told you " + kfmt(said) + " tokens sent. The relay in front of the model counted " + kfmt(traced) + ". " : "The relay in front of the model counted " + kfmt(traced) + " tokens from aider. ") +
     fmtN(hidTok) + " of them went to " + (hid.length === 1 ? "one call" : hid.length + " calls") + " aider never showed you (" + [...new Set(hid.map(c => KIND[c.kind] || c.kind))].join(", ") + "). ";
 }
 
@@ -115,7 +117,7 @@ async function goLive() {
   try { r = await fetch("api/live", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({task: cur})}); }
   catch (e) { m.textContent = "Could not reach the server. Try again."; $("go").disabled = false; return; }
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
+  if (!r.ok && !(r.status === 409 && j.run)) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
   if (!j.joined) sessionStorage.setItem("liveRun", j.run);
   attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "Another visitor's live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "Another visitor's run on this exercise is already going, so you are watching it. One live run goes at a time.") : "");
 }
@@ -139,7 +141,7 @@ function attach(rid, task, note) {
     } else if (ev.type === "tool" && run) run.tools.push({a: ev.t0 - LV.t0, b: ev.t1 - LV.t0, tool: ev.tool, err: ev.error});
     else if (ev.type === "end" && run) {
       const sent = (ev.self_report || "").match(/Tokens: ([0-9.]+)(k?) sent/g);
-      run.result = {passed: ev.passed, tests_passed: ev.tests_passed, tests_failed: ev.tests_failed, exit_code: ev.exit_code, in_tok: ev.in_tok,
+      run.result = {passed: ev.passed, tests_passed: ev.tests_passed, tests_failed: ev.tests_failed, test_line: ev.test_line, exit_code: ev.exit_code, in_tok: ev.in_tok,
         timeout: ev.exit_code === 124, trace_id: ev.trace_id,
         self_sent: sent ? sent.reduce((s, x) => { const q = x.match(/([0-9.]+)(k?)/); return s + parseFloat(q[1]) * (q[2] ? 1000 : 1); }, 0) : null};
       run.status = "";
@@ -239,7 +241,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     else if (run.status) { const t = el("text", {x: W - 2, y: base + 34, "font-size": 12, fill: "#55534c", "text-anchor": "end"}, g); t.textContent = run.status; }
     // results column
     const dl = document.createElement("div"); dl.className = "res";
-    const tests = res.tests_passed == null ? "—" : res.tests_passed + " / " + (res.tests_passed + (res.tests_failed || 0));
+    const tests = res.tests_passed == null ? "—" : !res.tests_passed && !res.tests_failed ? "no result" + (res.test_line ? " (pytest: " + esc(res.test_line) + ")" : "") : res.tests_passed + " / " + (res.tests_passed + (res.tests_failed || 0));
     const said = res.self_sent;
     const traced = res.in_tok || run.calls.reduce((s, c) => s + c.inp, 0);
     let h = "";

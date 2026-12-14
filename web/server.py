@@ -58,7 +58,8 @@ async def run_lane(rid, lane, task):
         env.update(GIT_AUTHOR_NAME="live", GIT_AUTHOR_EMAIL="live@example.invalid", GIT_COMMITTER_NAME="live", GIT_COMMITTER_EMAIL="live@example.invalid")
         if AIDER_PY and os.environ.get("SENTRY_DSN"):
             env.update(SENTRY_ENV="live-aider", SENTRY_CONVERSATION_ID=f"live:{rid}", SENTRY_SESSION_NAME=f"aider live {task}")
-        cmd = ([AIDER_PY, str(HERE / "sentry_aider.py")] if AIDER_PY else ["aider"]) + ["--model", "openai/" + AIDER_MODEL_NAME, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always",
+        name = (relay.RUN_MODEL.get(rid) or "").split("/")[-1] or AIDER_MODEL_NAME   # the model this run was given, so Sentry's spans name it (aider has no metadata for either)
+        cmd = ([AIDER_PY, str(HERE / "sentry_aider.py")] if AIDER_PY else ["aider"]) + ["--model", "openai/" + name, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always",
                "--no-show-model-warnings", "--no-check-update", "--analytics-disable", "--no-pretty",
                "--no-fancy-input", "--no-stream", "--message-file", ".prompt.txt", f"{s}.py", "--read", f"{s}_test.py"]
     orig = (w / f"{s}_test.py").read_bytes(); t0 = time.time(); said = ""
@@ -79,14 +80,25 @@ async def run_lane(rid, lane, task):
     except asyncio.TimeoutError: t.kill(); res = ["timeout"]
     import re
     np_ = int((re.search(r"(\d+) passed", res[0]) or [0, 0])[1]); nf = int((re.search(r"(\d+) (failed|error)", res[0]) or [0, 0])[1])
-    info = dict(passed=nf == 0 and np_ > 0, tests_passed=np_, tests_failed=nf, exit_code=rc, harness_wall_s=wall, task=task, rep=0, self_report=said)
+    info = dict(passed=nf == 0 and np_ > 0, tests_passed=np_, tests_failed=nf, test_line=res[0][-200:], exit_code=rc, harness_wall_s=wall, task=task, rep=0, self_report=said)
     async with httpx.AsyncClient() as c:
         r = await c.post(f"http://127.0.0.1:{PORT}/end/{lane}/{rid}", json=info, timeout=30)
     if r.status_code == 404:  # no model call reached the relay
         LIVE[rid]["q"].put_nowait(dict(type="end", harness=lane, run=rid, **info, in_tok=0, out_tok=0))
 
+async def keep_awake(rid):
+    """Fly stops an idle machine; a visitor who POSTs and leaves would lose the run mid-way. Ping our own public URL while it runs."""
+    app_name = os.environ.get("FLY_APP_NAME")
+    if not app_name: return
+    async with httpx.AsyncClient() as c:
+        while STATE["active"] == rid:
+            try: await c.get(f"https://{app_name}.fly.dev/healthz", timeout=20)
+            except Exception: pass
+            await asyncio.sleep(45)
+
 async def live_run(rid, task):
     q = LIVE[rid]["q"]
+    asyncio.create_task(keep_awake(rid))
     for lane in LANES: relay.LISTENERS[(lane, rid)] = q
     try:
         m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
@@ -120,7 +132,9 @@ def begin(task):
     if STATE["day"] != day: STATE.update(day=day, count=0)
     if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
     a = STATE["active"]
-    if a and a in LIVE: return 200, {"run": a, "task": LIVE[a]["task"], "joined": True, "note": ("" if LIVE[a]["task"] == task else f"One run at a time: another visitor's run on {LIVE[a]['task']} is going, so you joined it. Ask again for {task} when it ends.")}  # one run at a time: a second visitor watches it
+    if a and a in LIVE:   # one run at a time: a second visitor watches it
+        if LIVE[a]["task"] == task: return 200, {"run": a, "task": task, "joined": True, "note": "Another visitor's run on this exercise is going; you are watching it."}
+        return 409, {"error": f"busy: one live run at a time, and another visitor's run on {LIVE[a]['task']} is going. Your {task} run was not started; ask again when it ends (GET /api/live/{a} streams it).", "run": a, "task": LIVE[a]["task"], "joined": True}
     rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
     LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time(), task=task)
     for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)
