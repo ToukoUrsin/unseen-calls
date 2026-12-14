@@ -229,10 +229,10 @@ KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)", "c
 async def live(begin, LIVE, inside, task):
     """Streams a fresh live run as plain text, then what aider printed, what the tracing relay counted, and what Sentry recorded inside aider."""
     st, r = begin(task)
-    if st != 200:
+    if st != 200 and not (st == 409 and r.get("run")):   # busy with another exercise: watch that run instead
         yield f"Could not start a run: {r.get('error')}\n"; return
     rid = r["run"]
-    yield (f"Joined the live run already going ({r.get('task')}); one runs at a time.\n" if r.get("joined") else f"Started live run {rid} on {task}: the bare model and aider, on a free Nemotron model.\n")
+    yield (f"Another visitor's live run on {r.get('task')} is going (one runs at a time), so this follows that run.\n" if r.get("joined") else f"Started live run {rid} on {task}: the bare model and aider, on a free Nemotron model.\n")
     yield "Each model call as it lands (from the tracing relay):\n"
     i, ends, t0 = 0, {}, time.time()
     while time.time() - t0 < 600:
