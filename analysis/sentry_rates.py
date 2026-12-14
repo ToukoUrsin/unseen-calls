@@ -7,7 +7,7 @@ F = ["count()", "sum(gen_ai.usage.input_tokens)", "sum(gen_ai.usage.output_token
      "sum(gen_ai.usage.input_tokens.cached)", "sum(gen_ai.usage.input_tokens.cache_write)"]
 out = {}
 for name, envs in {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "rerun": ["sentry-aider-haiku-fix3"], "clear": ["sentry-aider-haiku-clear"]}.items():
-    p = {"field": F, "query": "span.op:gen_ai.chat", "dataset": "spans", "statsPeriod": "14d", "environment": envs}
+    p = {"field": F, "query": "span.op:gen_ai.chat", "dataset": "spans", "statsPeriod": "14d", "environment": envs, "sampling": "HIGHEST_ACCURACY"}
     u = "https://sentry.io/api/0/organizations/touko-ursin/events/?" + urllib.parse.urlencode(p, doseq=True)
     d = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={"Authorization": "Bearer " + os.environ["SENTRY_AUTH_TOKEN"]})))["data"][0]
     out[name] = {"environments": envs, "calls": int(d["count()"]), "input_tokens": int(d["sum(gen_ai.usage.input_tokens)"]), "output_tokens": int(d["sum(gen_ai.usage.output_tokens)"]),

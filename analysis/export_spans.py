@@ -11,7 +11,7 @@ FIELDS = ["id", "trace", "timestamp", "span.duration", "span.description", "gen_
 
 
 def page(env, cursor=None):
-    q = [("dataset", "spans"), ("statsPeriod", "14d"), ("per_page", "100"), ("sort", "timestamp"),
+    q = [("dataset", "spans"), ("sampling", "HIGHEST_ACCURACY"), ("statsPeriod", "14d"), ("per_page", "100"), ("sort", "timestamp"),
          ("query", f"environment:{env} span.op:gen_ai.chat")] + [("field", f) for f in FIELDS]
     if cursor: q.append(("cursor", cursor))
     req = urllib.request.Request(f"https://sentry.io/api/0/organizations/{ORG}/events/?" + urllib.parse.urlencode(q),

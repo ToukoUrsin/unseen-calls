@@ -180,7 +180,7 @@ async def get_trace(tid):
         return (200, json.loads(snap.read_text())) if snap.exists() else (503, {"error": "trace view not configured"})
     hit = TRACE_CACHE.get(tid)
     if hit and time.time() - hit[0] < 120: return 200, hit[1]
-    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid} !span.op:http.client"), ("per_page", "100"),
+    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{tid} !span.op:http.client"), ("per_page", "100"), ("sampling", "HIGHEST_ACCURACY"),
          ("sort", "precise.start_ts")] + [("field", f) for f in TRACE_FIELDS]
     clean = lambda k: k.replace("tags[", "").replace(",number]", "").replace("]", "")
     spans, cursor = [], None
@@ -218,7 +218,7 @@ async def inside(request):
     return JSONResponse(j, status_code=502 if "error" in j else 200)
 
 async def inside_data(rid):
-    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "20"),
+    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "20"), ("sampling", "HIGHEST_ACCURACY"),
          ("query", f"environment:live-aider span.op:gen_ai.chat gen_ai.conversation.id:live:{rid}")] + \
         [("field", f) for f in ("aider.call_kind", "trace", "count()", "sum(gen_ai.usage.input_tokens)")]
     async with httpx.AsyncClient() as c:

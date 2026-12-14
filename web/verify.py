@@ -22,7 +22,7 @@ CACHE = {}
 async def events(c, params, pages=10):
     rows, cursor = [], None
     for _ in range(pages):
-        p = list(params) + [("project", PROJ), ("per_page", "100")] + ([("cursor", cursor)] if cursor else [])
+        p = list(params) + [("project", PROJ), ("per_page", "100"), ("sampling", "HIGHEST_ACCURACY")]   # Sentry samples large span queries unless asked for full accuracy + ([("cursor", cursor)] if cursor else [])
         r = await c.get(f"https://sentry.io/api/0/organizations/{ORG}/events/", params=p, headers={"Authorization": "Bearer " + TOKEN}, timeout=40)
         r.raise_for_status(); rows += r.json().get("data", [])
         m = re.search(r'<[^>]*cursor=([^&>]+)[^>]*>; rel="next"; results="true"', r.headers.get("link", ""))

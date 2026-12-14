@@ -18,7 +18,7 @@ PREAMBLE, PRICE_IN, PRICE_OUT = 91, 1.0 / 1e6, 5.0 / 1e6  # Haiku 4.5 list price
 
 
 def api(params, dataset="spans"):
-    q = [("dataset", dataset), ("statsPeriod", "14d"), ("per_page", "100")] + params
+    q = [("dataset", dataset), ("sampling", "HIGHEST_ACCURACY"), ("statsPeriod", "14d"), ("per_page", "100")] + params   # Sentry samples large span queries unless asked not to
     req = urllib.request.Request(f"https://sentry.io/api/0/organizations/{ORG}/events/?" + urllib.parse.urlencode(q),
                                  headers={"Authorization": "Bearer " + os.environ["SENTRY_AUTH_TOKEN"]})
     with urllib.request.urlopen(req, timeout=60) as f:
