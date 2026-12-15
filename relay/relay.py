@@ -205,6 +205,7 @@ async def chat(request):
     run = get_run(h, t); t_req = time.time(); on_request(run, body, t_req)
     run.n += 1; run.stats["calls"] += 1
     asked_model = body.get("model"); model = RUN_MODEL.get(t) or current_model() or asked_model; body["model"] = model
+    if t in RUN_MODEL and h == "bare": body.setdefault("max_tokens", 6000)   # live demo: a single answer, so a rambling free model can't hold the one live slot for minutes
     if os.environ.get("NO_THINK") == "1":   # live demo: Nemotron answers in seconds with its reasoning switched off (recorded runs kept it on)
         body.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
     msgs = body.get("messages", []); tools = body.get("tools") or []
