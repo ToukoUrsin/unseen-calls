@@ -15,6 +15,10 @@ _R3 = json.load(open(os.path.join(DD, "sessions_sentry_r3.json")))["all"]; _KP =
 _SO3T = _SO["sentry-aider-haiku-r3"]["by_outcome"].get("summary thrown away", 0); _SO3N = sum(_SO["sentry-aider-haiku-r3"]["by_outcome"].values())
 _SOKU = _SO["sentry-aider-haiku-keep"]["by_outcome"].get("summary used", 0); _SOKN = sum(_SO["sentry-aider-haiku-keep"]["by_outcome"].values())
 _APX = json.load(open(os.path.join(DD, "aider_printed.json"))); _R3P = sum(c.get("tasks_passed", 0) for c in _APX["stock3"].values()); _KPP = sum(c.get("tasks_passed", 0) for c in _APX["keep"].values())
+_R4 = json.load(open(os.path.join(DD, "sessions_sentry_r4.json")))["all"]; _KP2 = json.load(open(os.path.join(DD, "sessions_sentry_keep2.json")))["all"]
+_SO4T = _SO["sentry-aider-haiku-r4"]["by_outcome"].get("summary thrown away", 0); _SO4N = sum(_SO["sentry-aider-haiku-r4"]["by_outcome"].values())
+_SOK2U = _SO["sentry-aider-haiku-keep2"]["by_outcome"].get("summary used", 0); _SOK2N = sum(_SO["sentry-aider-haiku-keep2"]["by_outcome"].values())
+_R4P = sum(c.get("tasks_passed", 0) for c in _APX["stock4"].values()); _KP2P = sum(c.get("tasks_passed", 0) for c in _APX["keep2"].values())
 _OC = json.load(open(os.path.join(DD, "sessions_opencode.json")))["all"] if os.path.exists(os.path.join(DD, "sessions_opencode.json")) else None
 _S2 = json.load(open(os.path.join(DD, "sessions_sentry_r2.json")))["all"]; _C2 = json.load(open(os.path.join(DD, "sessions_sentry_clear_r2.json")))["all"]
 _LP = lambda a_: sum(v["in_tok"] / 1e6 + 5 * v["out_tok"] / 1e6 for v in a_["by_kind"].values())
@@ -33,7 +37,7 @@ Cutting the hidden calls, rather than counting them: the same {FXA['chats']} tas
 
     CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
 
-Keeping the summaries: aider 0.86.2 throws away the chat summaries it pays for (`Coder.summarize_end` swaps one in only if the history hasn't changed, and the edit notice and the next task change it before the check). `sentry_aider.py` records each outcome as an `aider.summary_result` span; in stock run 3 (environment `sentry-aider-haiku-r3`) Sentry counts **{_SO3T} of {_SO3N} thrown away**. `fix/aider_summaries.py` keeps a summary whenever the summarized messages are still the start of the history: same task lists (environment `sentry-aider-haiku-keep`), {_SOKU} of {_SOKN} used, **${_LP(_KP):.2f}** at list price against ${_LP(_R3):.2f}, {_KPP} of 96 tasks passing against {_R3P}.
+Keeping the summaries: aider 0.86.2 throws away the chat summaries it pays for (`Coder.summarize_end` swaps one in only if the history hasn't changed, and the edit notice and the next task change it before the check). `sentry_aider.py` records each outcome as an `aider.summary_result` span; in stock runs 3 and 4 (environments `sentry-aider-haiku-r3`, `-r4`) Sentry counts **{_SO3T} of {_SO3N}** and **{_SO4T} of {_SO4N} thrown away**. `fix/aider_summaries.py` keeps a summary whenever the summarized messages are still the start of the history: same task lists, twice (environments `sentry-aider-haiku-keep`, `-keep2`): {_SOKU} of {_SOKN} and {_SOK2U} of {_SOK2N} used, **${_LP(_KP):.2f}** and **${_LP(_KP2):.2f}** at list price against ${_LP(_R3):.2f} and ${_LP(_R4):.2f}, {_KPP} and {_KP2P} of 96 tasks passing against {_R3P} and {_R4P}.
 
     COUNT=--keep-summaries SENTRY_ENV=sentry-aider-haiku-keep LANE=sentry-haiku-keep ROOT=... ./bench/study_sentry.sh
     python3 analysis/summary_outcomes.py web/static/data/summary_outcomes.json

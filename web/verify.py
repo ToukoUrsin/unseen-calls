@@ -25,13 +25,29 @@ try:   # the twelve opencode chats of the study (the environment also holds a te
 except Exception:
     OC_CONVS = []
 
+SENTRY_SLOTS = asyncio.Semaphore(int(os.environ.get("SENTRY_CONCURRENCY", "4")))   # Sentry rate-limits bursts of parallel queries (429)
+
+async def _get(c, p):
+    r = None
+    for i in range(6):
+        try:
+            async with SENTRY_SLOTS:
+                r = await c.get(f"https://sentry.io/api/0/organizations/{ORG}/events/", params=p, headers={"Authorization": "Bearer " + TOKEN}, timeout=40)
+            if r.status_code != 429: r.raise_for_status(); return r
+            wait = float(r.headers.get("retry-after") or 0) or 1.5 * 2 ** i
+        except httpx.TransportError:
+            wait = 1.5 * 2 ** i
+        await asyncio.sleep(min(wait, 20))
+    if r is None: raise httpx.ConnectError("Sentry did not answer")
+    r.raise_for_status(); return r
+
 async def events(c, params, pages=10):
     rows, cursor = [], None
     for _ in range(pages):
         # Sentry samples large span queries unless asked for full accuracy
         p = list(params) + [("project", PROJ), ("per_page", "100"), ("sampling", "HIGHEST_ACCURACY")] + ([("cursor", cursor)] if cursor else [])
-        r = await c.get(f"https://sentry.io/api/0/organizations/{ORG}/events/", params=p, headers={"Authorization": "Bearer " + TOKEN}, timeout=40)
-        r.raise_for_status(); rows += r.json().get("data", [])
+        r = await _get(c, p)
+        rows += r.json().get("data", [])
         m = re.search(r'<[^>]*cursor=([^&>]+)[^>]*>; rel="next"; results="true"', r.headers.get("link", ""))
         if not m: break
         cursor = m.group(1)

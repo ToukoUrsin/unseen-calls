@@ -39,7 +39,7 @@ Cutting the hidden calls, rather than counting them: the same 12 task lists with
 
     CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
 
-Keeping the summaries: aider 0.86.2 throws away the chat summaries it pays for (`Coder.summarize_end` swaps one in only if the history hasn't changed, and the edit notice and the next task change it before the check). `sentry_aider.py` records each outcome as an `aider.summary_result` span; in stock run 3 (environment `sentry-aider-haiku-r3`) Sentry counts **118 of 118 thrown away**. `fix/aider_summaries.py` keeps a summary whenever the summarized messages are still the start of the history: same task lists (environment `sentry-aider-haiku-keep`), 47 of 47 used, **$5.24** at list price against $9.63, 68 of 96 tasks passing against 61.
+Keeping the summaries: aider 0.86.2 throws away the chat summaries it pays for (`Coder.summarize_end` swaps one in only if the history hasn't changed, and the edit notice and the next task change it before the check). `sentry_aider.py` records each outcome as an `aider.summary_result` span; in stock runs 3 and 4 (environments `sentry-aider-haiku-r3`, `-r4`) Sentry counts **118 of 118** and **117 of 117 thrown away**. `fix/aider_summaries.py` keeps a summary whenever the summarized messages are still the start of the history: same task lists, twice (environments `sentry-aider-haiku-keep`, `-keep2`): 47 of 47 and 41 of 41 used, **$5.24** and **$4.66** at list price against $9.63 and $10.12, 68 and 62 of 96 tasks passing against 61 and 57.
 
     COUNT=--keep-summaries SENTRY_ENV=sentry-aider-haiku-keep LANE=sentry-haiku-keep ROOT=... ./bench/study_sentry.sh
     python3 analysis/summary_outcomes.py web/static/data/summary_outcomes.json
