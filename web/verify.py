@@ -15,7 +15,8 @@ ORG = os.environ.get("SENTRY_ORG", "touko-ursin"); PROJ = os.environ.get("SENTRY
 TOKEN = os.environ.get("SENTRY_READ_TOKEN")
 DATA = Path(__file__).parent / "static" / "data"
 RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry-aider-haiku-fix3"], "clear": ["sentry-aider-haiku-clear"], "stock2": ["sentry-aider-haiku-r2"], "clear2": ["sentry-aider-haiku-clear-r2"],
-        "stock3": ["sentry-aider-haiku-r3"], "keep": ["sentry-aider-haiku-keep"]}
+        "stock3": ["sentry-aider-haiku-r3"], "keep": ["sentry-aider-haiku-keep"],
+        "stock4": ["sentry-aider-haiku-r4"], "keep2": ["sentry-aider-haiku-keep2"]}
 LIST_IN, LIST_OUT = 1.0, 5.0
 SITE = "https://hk-sentry-2026-12-02.fly.dev"
 CACHE = {}
@@ -205,7 +206,7 @@ async def _refresh():
 def text(v):
     L = [f"Unseen calls: every number in the post, read from Sentry's API at {v['read_at']}", f"  ({v['source']})", ""]
     if v.get("note"): L += ["  NOTE: " + v["note"], ""]
-    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py"), ("clear", "Same task lists, stock aider, typing /clear after each task"), ("stock2", "Stock aider again: a second run of the same 12 task lists"), ("clear2", "/clear after each task again: a second run"), ("stock3", "Stock aider, a third run, with each summary's fate recorded"), ("keep", "aider with fix/aider_summaries.py (--keep-summaries)")):
+    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py"), ("clear", "Same task lists, stock aider, typing /clear after each task"), ("stock2", "Stock aider again: a second run of the same 12 task lists"), ("clear2", "/clear after each task again: a second run"), ("stock3", "Stock aider, a third run, with each summary's fate recorded"), ("keep", "aider with fix/aider_summaries.py (--keep-summaries)"), ("stock4", "Stock aider, a fourth run, beside the second summary-fix run"), ("keep2", "fix/aider_summaries.py again: a second run")):
         if run not in v: continue
         R = v[run]; T = R["total"]
         L += [f"{title}  (Sentry environments: {', '.join(R['environments'])})",

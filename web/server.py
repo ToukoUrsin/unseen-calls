@@ -104,6 +104,7 @@ async def live_run(rid, task):
     for lane in LANES: relay.LISTENERS[(lane, rid)] = q
     try:
         m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
+        STATE["last_run_model"] = m or MODEL
         q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=m or MODEL))
         for lane, x in zip(LANES, await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)):
             if isinstance(x, BaseException): print("lane crashed", lane, repr(x), flush=True); q.put_nowait(dict(type="end", harness=lane, run=rid, error=repr(x)[:200], in_tok=0, out_tok=0))
@@ -163,7 +164,7 @@ async def events(request):
 
 async def health(request):
     a = STATE["active"]
-    return JSONResponse({"ok": True, "run_active": a is not None, "model": relay.current_model() or MODEL, "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
+    return JSONResponse({"ok": True, "run_active": a is not None, "model": relay.current_model() or MODEL, "model_is": "the model the next live run tries first (it falls back if that one does not answer)", "last_run_model": STATE.get("last_run_model"), "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
