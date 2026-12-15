@@ -30,6 +30,7 @@ LANES = ["bare", "aider"]
 RUN_TIMEOUT = int(os.environ.get("LIVE_TIMEOUT", "240"))
 DAILY_CAP = int(os.environ.get("LIVE_DAILY_CAP", "300"))
 LIVE, STATE = {}, {"active": None, "day": None, "count": 0}
+TRACE_FIRST_ASKED = {}   # trace id -> when /trace first found nothing in Sentry (stop reloading after ten minutes)
 
 _WARM = []
 class LocalOnly(BaseHTTPMiddleware):
@@ -137,8 +138,8 @@ def begin(task):
     if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
     a = STATE["active"]
     if a and a in LIVE:   # one run at a time: a second visitor watches it
-        if LIVE[a]["task"] == task: return 200, {"run": a, "task": task, "joined": True, "note": "Another visitor's run on this exercise is going; you are watching it."}
-        return 409, {"error": f"busy: one live run at a time, and another visitor's run on {LIVE[a]['task']} is going. Your {task} run was not started; ask again when it ends (GET /api/live/{a} streams it).", "run": a, "task": LIVE[a]["task"], "joined": True}
+        if LIVE[a]["task"] == task: return 200, {"run": a, "task": task, "joined": True, "note": "A live run on this exercise is already going (one at a time); you are watching it."}
+        return 409, {"error": f"busy: one live run at a time, and a run on {LIVE[a]['task']} is going. Your {task} run was not started; ask again when it ends (GET /api/live/{a} streams it).", "run": a, "task": LIVE[a]["task"], "joined": True}
     rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
     LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time(), task=task)
     for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)
@@ -260,8 +261,10 @@ def _h(s): return html.escape(str(s), quote=True)
 async def trace_page(request):
     """The same spans as /api/trace, as a plain HTML table: readable without JavaScript or a Sentry login."""
     tid = request.path_params["tid"]; code, j = await get_trace(tid)
-    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid):   # a valid id Sentry has not indexed yet (a run that just ended)
+    first = TRACE_FIRST_ASKED.setdefault(tid, time.time()) if code == 404 else None
+    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid) and time.time() - first < 600:   # a valid id Sentry has not indexed yet (a run that just ended)
         return HTMLResponse("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=20><title>Not in Sentry yet</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace yet</h1><p>A run that just ended can take a few minutes to become searchable in Sentry. This page reloads every 20 seconds.</p><p><a href='../'>Home page</a> · <a href='../verify'>/verify</a></p>", status_code=404)
+    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid): return HTMLResponse("<!doctype html><meta charset=utf-8><title>No such trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace</h1><p>It has been asked for over ten minutes and Sentry still has nothing under this id, so it is not a trace of this project. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     if code == 404: return HTMLResponse("<!doctype html><meta charset=utf-8><title>Not a trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Not a trace id</h1><p>Sentry trace ids are 32 hex characters. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     rows, hid, tin, hin, hz, cost, hcost = [], 0, 0, 0, 0, 0.0, 0.0
     for s in j.get("spans") or []:

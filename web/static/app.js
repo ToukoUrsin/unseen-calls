@@ -119,7 +119,7 @@ async function goLive() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok && !(r.status === 409 && j.run)) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
   if (!j.joined) sessionStorage.setItem("liveRun", j.run);
-  attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "Another visitor's live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "Another visitor's run on this exercise is already going, so you are watching it. One live run goes at a time.") : "");
+  attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "A live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "A run on this exercise is already going, so you are watching it. One live run goes at a time.") : "");
 }
 
 function attach(rid, task, note) {
