@@ -147,6 +147,7 @@ async def study():
 
 AIDER_RAW = "https://raw.githubusercontent.com/Aider-AI/aider/v0.86.2/aider/"
 SOURCE_CHECKS = [("models.py", 327, 327, "every model starts with a 1,024-token chat history budget"),
+                 ("models.py", 344, 347, "a model aider knows (Claude Haiku 4.5: 200k input) gets 1/16 of its input window, capped at 8,192 tokens; one it doesn't know keeps 1,024"),
                  ("repo.py", 361, 361, "the commit message writer calls simple_send_with_retries"),
                  ("history.py", 116, 116, "the chat summarizer calls simple_send_with_retries"),
                  ("models.py", 1044, 1049, "simple_send_with_retries returns the reply's text and drops its usage"),
