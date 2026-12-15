@@ -64,6 +64,8 @@ async def study():
         # every independent Sentry read at once: a cold /verify used to take about a minute
         T_oc = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat" + (" gen_ai.conversation.id:[" + ",".join(OC_CONVS) + "]" if OC_CONVS else "")), ("environment", "sentry-opencode-haiku"), ("field", "relay.call_kind"), ("field", "count()"),
                                                ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")]))
+        T_lat = {g: asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in envs] + [("field", "aider.call_kind"), ("field", "count()"), ("field", "p50(span.duration)"), ("field", "p95(span.duration)"), ("field", "sum(span.duration)")]))
+                 for g, envs in (("stock runs 3-4", ["sentry-aider-haiku-r3", "sentry-aider-haiku-r4"]), ("summaries kept, 2 runs", ["sentry-aider-haiku-keep", "sentry-aider-haiku-keep2"]))}
         T_so = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:aider.summary_result"), ("field", "environment"), ("field", "span.description"), ("field", "count()")]))
         T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
         T_lv = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30))
@@ -130,6 +132,7 @@ async def study():
         so = {}
         for x in await T_so: so.setdefault(x["environment"], {})[x["span.description"]] = int(x["count()"])
         out["summary_outcomes"] = so
+        out["model_time"] = {g: {x["aider.call_kind"]: {"calls": int(x["count()"]), "p50_s": round(x["p50(span.duration)"] / 1000, 1), "p95_s": round(x["p95(span.duration)"] / 1000, 1), "total_s": round(x["sum(span.duration)"] / 1000)} for x in await t if x.get("aider.call_kind")} for g, t in T_lat.items()}
         try:
             ocs = json.loads((DATA / "sessions_opencode.json").read_text())["all"]
             out["opencode"] = {"environment": "sentry-opencode-haiku", "by_kind": {r.get("relay.call_kind") or "agent_step": {"calls": int(r["count()"]), "input_tokens": int(r["sum(gen_ai.usage.input_tokens)"] or 0),
@@ -238,6 +241,9 @@ def text(v):
     so = v.get("summary_outcomes") or {}
     if so:
         L += ["What aider did with each chat summary it paid for (span op aider.summary_result, written by sentry_aider.py when aider decides): " + "; ".join(f"{e}: " + ", ".join(f"{k} {n}" for k, n in sorted(d.items())) for e, d in sorted(so.items())), ""]
+    mt = v.get("model_time") or {}
+    if mt:
+        L += ["Model time per part of aider (span.duration of the gen_ai.chat spans; summaries run in a background thread):"] + [f"  {g}: " + "; ".join(f"{k} {d['calls']} calls, median {d['p50_s']} s, p95 {d['p95_s']} s, total {d['total_s']:,} s" for k, d in sorted(m.items())) for g, m in mt.items()] + [""]
     oc = v.get("opencode") or {}
     if oc.get("by_kind"):
         L += [f"opencode on the same 12 task lists (Sentry environment {oc['environment']}, every call through the relay): calls by kind from Sentry: " + ", ".join(f"{k} {b['calls']} calls, {b['input_tokens']:,} in ({b['cache_read_tokens']:,} cache reads), {b['output_tokens']:,} out" for k, b in sorted(oc['by_kind'].items())),
