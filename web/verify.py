@@ -18,6 +18,10 @@ RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry
 LIST_IN, LIST_OUT = 1.0, 5.0
 SITE = "https://hk-sentry-2026-12-02.fly.dev"
 CACHE = {}
+try:   # the twelve opencode chats of the study (the environment also holds a test chat and a run cut short by a dropped tunnel)
+    OC_CONVS = [c["conversation"] for c in json.loads((DATA / "sessions_opencode.json").read_text())["chats"].values() if c.get("conversation")]
+except Exception:
+    OC_CONVS = []
 
 async def events(c, params, pages=10):
     rows, cursor = [], None
@@ -40,7 +44,7 @@ async def study():
            "list_price_per_million": {"input": LIST_IN, "output": LIST_OUT, "model": "claude-haiku-4-5-20251001"}}
     async with httpx.AsyncClient() as c:
         # every independent Sentry read at once: a cold /verify used to take about a minute
-        T_oc = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sentry-opencode-haiku"), ("field", "relay.call_kind"), ("field", "count()"),
+        T_oc = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat" + (" gen_ai.conversation.id:[" + ",".join(OC_CONVS) + "]" if OC_CONVS else "")), ("environment", "sentry-opencode-haiku"), ("field", "relay.call_kind"), ("field", "count()"),
                                                ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")]))
         T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
         T_lv = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30))

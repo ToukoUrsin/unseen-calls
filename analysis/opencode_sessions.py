@@ -34,7 +34,7 @@ for s in sorted(calls, key=lambda x: int(x[1:])):
     tot = sum(b["usd"] for b in by.values()); hid = sum(b["usd"] for k, b in by.items() if k != "agent_step")
     chats[s] = dict(calls=len(cs), by_kind={k: dict(v, usd=round(v["usd"], 4)) for k, v in by.items()}, relay_usd=round(tot, 4), hidden_usd=round(hid, 4),
                     opencode_printed_usd=round(oc_cost, 4), opencode_messages=oc_msgs, opencode_tokens=dict(oc_tok),
-                    tasks_passed=res.get(s, {}).get("tasks_passed"), tasks=res.get(s, {}).get("tasks"))
+                    tasks_passed=res.get(s, {}).get("tasks_passed"), tasks=res.get(s, {}).get("tasks"), conversation=res.get(s, {}).get("conv"))
 A = dict(chats=len(chats), calls=sum(c["calls"] for c in chats.values()), relay_usd=round(sum(c["relay_usd"] for c in chats.values()), 2),
          hidden_usd=round(sum(c["hidden_usd"] for c in chats.values()), 4), opencode_printed_usd=round(sum(c["opencode_printed_usd"] for c in chats.values()), 2),
          tasks_passed=sum(c["tasks_passed"] or 0 for c in chats.values()), hidden_calls=sum(v["calls"] for c in chats.values() for k, v in c["by_kind"].items() if k != "agent_step"))
