@@ -14,12 +14,19 @@ def api(params):
     return json.load(urllib.request.urlopen(req, timeout=60))["data"]
 
 out = {}
-for env in ("sentry-aider-haiku-r3", "sentry-aider-haiku-keep"):
-    rows = api([("query", "span.op:aider.summary_result"), ("environment", env), ("field", "gen_ai.conversation.id"), ("field", "span.description"), ("field", "count()"), ("sort", "gen_ai.conversation.id")])
+for env in ("sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2"):
+    try: rows = api([("query", "span.op:aider.summary_result"), ("environment", env), ("field", "gen_ai.conversation.id"), ("field", "span.description"), ("field", "count()"), ("sort", "gen_ai.conversation.id")])
+    except urllib.error.HTTPError: continue   # environment not in Sentry (yet)
+    if not rows: continue
     d = {"by_outcome": {}, "chats": {}}
+    # summaries aider started (one gen_ai.invoke_agent span each) and the model calls they made
+    ag = api([("query", 'span.op:gen_ai.invoke_agent span.description:"invoke_agent aider: chat summaries"'), ("environment", env), ("field", "count()")])
+    d["summary_runs"] = int(ag[0]["count()"]) if ag else 0
+    sc = api([("query", "span.op:gen_ai.chat aider.call_kind:summary"), ("environment", env), ("field", "count()")])
+    d["summary_calls"] = int(sc[0]["count()"]) if sc else 0
     for r in rows:
         n = int(r["count()"]); o = r["span.description"]; c = r["gen_ai.conversation.id"]
         d["by_outcome"][o] = d["by_outcome"].get(o, 0) + n
         d["chats"].setdefault(c, {})[o] = n
     out[env] = d
-json.dump(out, open(sys.argv[1], "w"), indent=1); print(json.dumps({k: v["by_outcome"] for k, v in out.items()}))
+json.dump(out, open(sys.argv[1], "w"), indent=1); print(json.dumps({k: [v["by_outcome"], v["summary_runs"], v["summary_calls"]] for k, v in out.items()}))
