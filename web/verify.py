@@ -58,7 +58,7 @@ F_SPAN = ["gen_ai.conversation.id", "aider.call_kind", "count()", "sum(gen_ai.us
 
 async def study():
     printed = json.loads((DATA / "aider_printed.json").read_text())
-    out = {"read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": "Sentry API /organizations/%s/events/, dataset spans and errors, read at request time" % ORG,
+    out = {"read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "source": "Sentry API /organizations/%s/events/, dataset spans and errors; this read is cached for up to a minute and refreshed in the background" % ORG,
            "list_price_per_million": {"input": LIST_IN, "output": LIST_OUT, "model": "claude-haiku-4-5-20251001"}}
     async with httpx.AsyncClient() as c:
         # every independent Sentry read at once: a cold /verify used to take about a minute
