@@ -1,0 +1,4168 @@
+Analytics have been permanently disabled.
+
+You can skip this check with --no-gitignore
+Added .aider* to .gitignore
+Aider v0.86.2
+Model: anthropic/claude-haiku-4-5-20251001 with diff edit format, infinite 
+output
+Git repo: .git with 62 files
+Repo-map: using 4096 tokens, auto refresh
+
+> 
+Added proverb/proverb.py to the chat
+
+proverb/proverb.py
+> 
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/proverb/.docs/instructions.md to 
+read-only files.
+Added /home/user/.cache/hkaider/sess_keep/work/s11/proverb/proverb_test.py to 
+read-only files.
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+Looking at the test file and instructions, I need to implement the `proverb` function that:
+
+1. Takes a variable number of items (via `*rhyme_items`)
+2. Takes an optional `qualifier` keyword argument
+3. Returns a list of strings forming the proverb
+4. For each consecutive pair of items, generates a line "For want of a {item1} the {item2} was lost."
+5. Ends with "And all for the want of a {first_item}." (or "{qualifier} {first_item}." if qualifier is provided)
+6. Returns an empty list if no items are provided
+
+Let me trace through an example:
+- Input: `["nail", "shoe"]`
+- Output: 
+  - "For want of a nail the shoe was lost."
+  - "And all for the want of a nail."
+
+Here's the implementation:
+
+proverb/proverb.py
+````python
+<<<<<<< SEARCH
+def proverb():
+    pass
+=======
+def proverb(*rhyme_items, qualifier=None):
+    """Generate the proverb based on the given items.
+    
+    Args:
+        *rhyme_items: Variable number of items to build the proverb from
+        qualifier: Optional qualifier to add before the first item in the final line
+        
+    Returns:
+        A list of strings forming the complete proverb
+    """
+    if not rhyme_items:
+        return []
+    
+    result = []
+    
+    # Generate "For want of" lines for consecutive pairs
+    for i in range(len(rhyme_items) - 1):
+        line = f"For want of a {rhyme_items[i]} the {rhyme_items[i + 1]} was lost."
+        result.append(line)
+    
+    # Generate the final "And all for the want of" line
+    first_item = rhyme_items[0]
+    if qualifier:
+        final_line = f"And all for the want of a {qualifier} {first_item}."
+    else:
+        final_line = f"And all for the want of a {first_item}."
+    result.append(final_line)
+    
+    return result
+>>>>>>> REPLACE
+````
+
+Now let's test the implementation:
+
+```bash
+cd proverb && python -m pytest proverb_test.py -v
+```
+Tokens: 8.1k sent, 465 received. Cost: $0.01 message, $0.01 session.
+Applied edit to proverb/proverb.py
+Commit 166a22c feat: implement proverb function to generate nursery rhyme
+
+cd proverb && python -m pytest proverb_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+........                                                                 [100%]
+8 passed in 0.01s
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added sgf-parsing/sgf_parsing.py to the chat
+
+sgf-parsing/sgf_parsing.py
+> 
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/sgf-parsing/.docs/instructions.md 
+to read-only files.
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/sgf-parsing/sgf_parsing_test.py to
+read-only files.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+Looking at the SGF parsing problem, I need to implement a parser that:
+
+1. Parses SGF game trees with the format `(;properties;properties)(;properties)`
+2. Handles property key-value pairs like `A[value1][value2]`
+3. Supports multiple children (variations)
+4. Processes text values according to SGF Text type rules (whitespace conversion, escape sequences)
+5. Validates input and raises appropriate errors
+
+Let me trace through the key requirements:
+- Trees start with `(` and end with `)`
+- Nodes start with `;`
+- Properties are uppercase letters followed by one or more `[value]` blocks
+- Text processing: tabs/spaces → spaces, escaped newlines removed, escaped chars preserved
+- Error cases: empty input, tree with no nodes, properties without delimiters, lowercase properties
+
+Here's the implementation:
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+def parse(input_string):
+    pass
+=======
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    
+    # Expect opening parenthesis
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    idx += 1
+    
+    # Parse the tree
+    root, idx = parse_node(input_string, idx)
+    
+    # Parse any remaining nodes or variations
+    while idx < len(input_string) and input_string[idx] == ';':
+        child, idx = parse_node(input_string, idx)
+        root.children.append(child)
+    
+    # Parse variations (child trees starting with '(')
+    while idx < len(input_string) and input_string[idx] == '(':
+        idx += 1  # skip '('
+        child, idx = parse_node(input_string, idx)
+        
+        # Parse any sequence of nodes
+        while idx < len(input_string) and input_string[idx] == ';':
+            next_child, idx = parse_node(input_string, idx)
+            child.children.append(next_child)
+            child = next_child
+        
+        # Collect this variation as a child of root
+        root.children.append(child)
+        
+        # Skip closing parenthesis
+        if idx < len(input_string) and input_string[idx] == ')':
+            idx += 1
+    
+    # Expect closing parenthesis
+    if idx >= len(input_string) or input_string[idx] != ')':
+        raise ValueError("tree missing")
+    
+    if not root.properties and not root.children:
+        raise ValueError("tree with no nodes")
+    
+    return root
+
+
+def parse_node(input_string, idx):
+    """Parse a single node starting with ';' and return (node, next_idx)."""
+    if idx >= len(input_string) or input_string[idx] != ';':
+        raise ValueError("tree missing")
+    
+    idx += 1  # skip ';'
+    
+    properties = {}
+    
+    # Parse properties until we hit ';', '(', or ')'
+    while idx < len(input_string) and input_string[idx] not in ';()':
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx] in ' \t\n':
+            idx += 1
+        
+        if idx >= len(input_string) or input_string[idx] in ';()':
+            break
+        
+        # Parse property key (uppercase letters)
+        prop_key = ""
+        while idx < len(input_string) and input_string[idx].isupper():
+            prop_key += input_string[idx]
+            idx += 1
+        
+        if not prop_key:
+            raise ValueError("tree missing")
+        
+        # Validate property is uppercase
+        if not prop_key.isupper() or any(c.islower() for c in prop_key):
+            raise ValueError("property must be in uppercase")
+        
+        # Skip whitespace after key
+        while idx < len(input_string) and input_string[idx] in ' \t\n':
+            idx += 1
+        
+        # Expect at least one value
+        if idx >= len(input_string) or input_string[idx] != '[':
+            raise ValueError("properties without delimiter")
+        
+        # Parse property values
+        values = []
+        while idx < len(input_string) and input_string[idx] == '[':
+            idx += 1  # skip '['
+            value, idx = parse_property_value(input_string, idx)
+            values.append(value)
+            # Skip whitespace after value
+            while idx < len(input_string) and input_string[idx] in ' \t\n':
+                idx += 1
+        
+        properties[prop_key] = values
+    
+    return SgfTree(properties=properties), idx
+
+
+def parse_property_value(input_string, idx):
+    """Parse a property value from '[' to ']' and return (value, next_idx)."""
+    value = ""
+    
+    while idx < len(input_string) and input_string[idx] != ']':
+        char = input_string[idx]
+        
+        if char == '\\' and idx + 1 < len(input_string):
+            # Handle escape sequences
+            next_char = input_string[idx + 1]
+            if next_char == '\n':
+                # Escaped newline is removed
+                idx += 2
+                continue
+            elif next_char in ' \t\r\n':
+                # Escaped whitespace: convert to space (except newline which is removed)
+                if next_char == '\n':
+                    idx += 2
+                    continue
+                else:
+                    value += ' '
+                    idx += 2
+            else:
+                # Escaped non-whitespace: insert as-is
+                value += next_char
+                idx += 2
+        elif char == '\n':
+            # Unescaped newline remains
+            value += char
+            idx += 1
+        elif char in '\t\r':
+            # Tab and other whitespace (except newline) become spaces
+            value += ' '
+            idx += 1
+        elif char == ' ':
+            value += char
+            idx += 1
+        else:
+            value += char
+            idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != ']':
+        raise ValueError("properties without delimiter")
+    
+    idx += 1  # skip ']'
+    
+    return value, idx
+>>>>>>> REPLACE
+````
+
+The implementation:
+1. **parse()**: Main entry point that validates tree structure and coordinates parsing
+2. **parse_node()**: Parses a single node (starting with `;`) and its properties
+3. **parse_property_value()**: Handles SGF Text type rules for property values, including:
+   - Escape character handling (`\` escapes the next character)
+   - Whitespace conversion (tabs → spaces, escaped newlines removed)
+   - Newline preservation (unescaped newlines stay)
+
+Let's test it:
+
+```bash
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+```
+Tokens: 10k sent, 1.4k received. Cost: $0.02 message, $0.03 session.
+Applied edit to sgf-parsing/sgf_parsing.py
+Commit 78bfb5a feat: implement SGF parser with property and variation support
+
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+F.........F......F..F..                                                  [100%]
+=================================== FAILURES ===================================
+__________________ SgfParsingTest.test_all_lowercase_property __________________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_all_lowercase_property>
+
+    def test_all_lowercase_property(self):
+        input_string = "(;a[b])"
+        with self.assertRaises(ValueError) as err:
+            parse(input_string)
+        self.assertEqual(type(err.exception), ValueError)
+>       self.assertEqual(err.exception.args[0], "property must be in uppercase")
+E       AssertionError: 'tree missing' != 'property must be in uppercase'
+E       - tree missing
+E       + property must be in uppercase
+
+sgf-parsing/sgf_parsing_test.py:62: AssertionError
+_________________ SgfParsingTest.test_node_without_properties __________________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_node_without_properties>
+
+    def test_node_without_properties(self):
+        input_string = "(;)"
+        expected = SgfTree()
+>       self.assertEqual(parse(input_string), expected)
+                         ^^^^^^^^^^^^^^^^^^^
+
+sgf-parsing/sgf_parsing_test.py:38: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input_string = '(;)'
+
+    def parse(input_string):
+        """Parse an SGF string and return the root SgfTree."""
+        if not input_string:
+            raise ValueError("tree missing")
+    
+        idx = 0
+    
+        # Expect opening parenthesis
+        if idx >= len(input_string) or input_string[idx] != '(':
+            raise ValueError("tree missing")
+        idx += 1
+    
+        # Parse the tree
+        root, idx = parse_node(input_string, idx)
+    
+        # Parse any remaining nodes or variations
+        while idx < len(input_string) and input_string[idx] == ';':
+            child, idx = parse_node(input_string, idx)
+            root.children.append(child)
+    
+        # Parse variations (child trees starting with '(')
+        while idx < len(input_string) and input_string[idx] == '(':
+            idx += 1  # skip '('
+            child, idx = parse_node(input_string, idx)
+    
+            # Parse any sequence of nodes
+            while idx < len(input_string) and input_string[idx] == ';':
+                next_child, idx = parse_node(input_string, idx)
+                child.children.append(next_child)
+                child = next_child
+    
+            # Collect this variation as a child of root
+            root.children.append(child)
+    
+            # Skip closing parenthesis
+            if idx < len(input_string) and input_string[idx] == ')':
+                idx += 1
+    
+        # Expect closing parenthesis
+        if idx >= len(input_string) or input_string[idx] != ')':
+            raise ValueError("tree missing")
+    
+        if not root.properties and not root.children:
+>           raise ValueError("tree with no nodes")
+E           ValueError: tree with no nodes
+
+sgf-parsing/sgf_parsing.py:71: ValueError
+____________________ SgfParsingTest.test_tree_with_no_nodes ____________________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_tree_with_no_nodes>
+
+    def test_tree_with_no_nodes(self):
+        input_string = "()"
+        with self.assertRaises(ValueError) as err:
+            parse(input_string)
+        self.assertEqual(type(err.exception), ValueError)
+>       self.assertEqual(err.exception.args[0], "tree with no nodes")
+E       AssertionError: 'tree missing' != 'tree with no nodes'
+E       - tree missing
+E       + tree with no nodes
+
+sgf-parsing/sgf_parsing_test.py:26: AssertionError
+_______________ SgfParsingTest.test_upper_and_lowercase_property _______________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_upper_and_lowercase_property>
+
+    def test_upper_and_lowercase_property(self):
+        input_string = "(;Aa[b])"
+        with self.assertRaises(ValueError) as err:
+            parse(input_string)
+        self.assertEqual(type(err.exception), ValueError)
+>       self.assertEqual(err.exception.args[0], "property must be in uppercase")
+E       AssertionError: 'properties without delimiter' != 'property must be in uppercase'
+E       - properties without delimiter
+E       + property must be in uppercase
+
+sgf-parsing/sgf_parsing_test.py:69: AssertionError
+=========================== short test summary info ============================
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_all_lowercase_property
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_node_without_properties
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_tree_with_no_nodes
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_upper_and_lowercase_property
+4 failed, 19 passed in 0.07s
+Added 115 lines of output to the chat.
+Looking at the test failures, I need to fix several issues:
+
+1. **test_node_without_properties**: A node with no properties should be valid (not raise "tree with no nodes")
+2. **test_tree_with_no_nodes**: Empty tree `()` should raise "tree with no nodes"
+3. **test_all_lowercase_property** and **test_upper_and_lowercase_property**: Need to detect lowercase letters in property keys and raise "property must be in uppercase"
+
+The main issues are:
+- The check for "tree with no nodes" is too strict - it should only apply to the root node when the entire tree is empty
+- Property key validation needs to check if any character is lowercase, not just validate after parsing
+- Need to distinguish between an empty tree `()` and a node with no properties `(;)`
+
+Here are the fixes:
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    
+    # Expect opening parenthesis
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    idx += 1
+    
+    # Parse the tree
+    root, idx = parse_node(input_string, idx)
+    
+    # Parse any remaining nodes or variations
+    while idx < len(input_string) and input_string[idx] == ';':
+        child, idx = parse_node(input_string, idx)
+        root.children.append(child)
+    
+    # Parse variations (child trees starting with '(')
+    while idx < len(input_string) and input_string[idx] == '(':
+        idx += 1  # skip '('
+        child, idx = parse_node(input_string, idx)
+        
+        # Parse any sequence of nodes
+        while idx < len(input_string) and input_string[idx] == ';':
+            next_child, idx = parse_node(input_string, idx)
+            child.children.append(next_child)
+            child = next_child
+        
+        # Collect this variation as a child of root
+        root.children.append(child)
+        
+        # Skip closing parenthesis
+        if idx < len(input_string) and input_string[idx] == ')':
+            idx += 1
+    
+    # Expect closing parenthesis
+    if idx >= len(input_string) or input_string[idx] != ')':
+        raise ValueError("tree missing")
+    
+    if not root.properties and not root.children:
+        raise ValueError("tree with no nodes")
+    
+    return root
+=======
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    
+    # Expect opening parenthesis
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    idx += 1
+    
+    # Check if tree is empty (no nodes)
+    if idx >= len(input_string) or input_string[idx] != ';':
+        raise ValueError("tree with no nodes")
+    
+    # Parse the tree
+    root, idx = parse_node(input_string, idx)
+    
+    # Parse any remaining nodes or variations
+    while idx < len(input_string) and input_string[idx] == ';':
+        child, idx = parse_node(input_string, idx)
+        root.children.append(child)
+    
+    # Parse variations (child trees starting with '(')
+    while idx < len(input_string) and input_string[idx] == '(':
+        idx += 1  # skip '('
+        child, idx = parse_node(input_string, idx)
+        
+        # Parse any sequence of nodes
+        while idx < len(input_string) and input_string[idx] == ';':
+            next_child, idx = parse_node(input_string, idx)
+            child.children.append(next_child)
+            child = next_child
+        
+        # Collect this variation as a child of root
+        root.children.append(child)
+        
+        # Skip closing parenthesis
+        if idx < len(input_string) and input_string[idx] == ')':
+            idx += 1
+    
+    # Expect closing parenthesis
+    if idx >= len(input_string) or input_string[idx] != ')':
+        raise ValueError("tree missing")
+    
+    return root
+>>>>>>> REPLACE
+````
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+        # Parse property key (uppercase letters)
+        prop_key = ""
+        while idx < len(input_string) and input_string[idx].isupper():
+            prop_key += input_string[idx]
+            idx += 1
+        
+        if not prop_key:
+            raise ValueError("tree missing")
+        
+        # Validate property is uppercase
+        if not prop_key.isupper() or any(c.islower() for c in prop_key):
+            raise ValueError("property must be in uppercase")
+=======
+        # Parse property key (must be uppercase letters only)
+        prop_key = ""
+        while idx < len(input_string) and input_string[idx].isalpha():
+            prop_key += input_string[idx]
+            idx += 1
+        
+        if not prop_key:
+            raise ValueError("tree missing")
+        
+        # Validate property is all uppercase
+        if not prop_key.isupper():
+            raise ValueError("property must be in uppercase")
+>>>>>>> REPLACE
+````
+
+The key changes:
+1. In `parse()`: Added early check for empty tree `()` before attempting to parse a node
+2. In `parse_node()`: Changed property key parsing to accept any letter (using `isalpha()`) but then validate that all letters are uppercase with `isupper()`. This catches both all-lowercase (`a`) and mixed-case (`Aa`) properties.
+
+```bash
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+```
+Tokens: 15k sent, 1.2k received. Cost: $0.02 message, $0.05 session.
+Applied edit to sgf-parsing/sgf_parsing.py
+Commit 5329db9 fix: validate property keys are uppercase and allow empty nodes
+
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added pov/pov.py to the chat
+
+pov/pov.py
+> 
+Added /home/user/.cache/hkaider/sess_keep/work/s11/pov/.docs/instructions.md to
+read-only files.
+Added /home/user/.cache/hkaider/sess_keep/work/s11/pov/pov_test.py to read-only
+files.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+Looking at the POV (Point of View) problem, I need to implement:
+
+1. **`from_pov(from_node)`**: Re-root the tree so that `from_node` becomes the root, with all parent-child relationships inverted along the path
+2. **`path_to(from_node, to_node)`**: Find the path between two nodes in the tree
+
+The key insight is that in an unrooted tree, we need to:
+- Find the target node
+- Trace back the path from that node to the current root
+- Invert relationships along that path to make the target the new root
+
+Here's the implementation:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def from_pov(self, from_node):
+        pass
+
+    def path_to(self, from_node, to_node):
+        pass
+=======
+    def from_pov(self, from_node):
+        """Re-root the tree at from_node.
+        
+        Args:
+            from_node: The label of the node to make the new root
+            
+        Returns:
+            A new Tree re-rooted at from_node
+            
+        Raises:
+            ValueError: If from_node is not found in the tree
+        """
+        # Find the path from current root to from_node
+        path = self._find_path(from_node)
+        if path is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Build the new tree by inverting the path
+        # Start with from_node as the new root (with no children yet)
+        new_root = Tree(from_node)
+        current = new_root
+        
+        # Traverse the path backwards (from from_node towards old root)
+        for i in range(len(path) - 1, 0, -1):
+            parent_label = path[i - 1]
+            # Create a new node for the parent
+            parent_node = Tree(parent_label)
+            current.children.append(parent_node)
+            current = parent_node
+        
+        # Now we need to add siblings and other descendants
+        # Find the node that was from_node in the old tree
+        old_from_node = self._find_node(from_node)
+        new_root.children = self._get_new_children(old_from_node, set(path))
+        
+        return new_root
+    
+    def _find_path(self, target):
+        """Find path from root to target node. Returns list of labels or None."""
+        return self._find_path_helper(target, [self.label])
+    
+    def _find_path_helper(self, target, current_path):
+        """Helper for finding path."""
+        if self.label == target:
+            return current_path
+        
+        for child in self.children:
+            result = child._find_path_helper(target, current_path + [child.label])
+            if result is not None:
+                return result
+        
+        return None
+    
+    def _find_node(self, label):
+        """Find and return the node with given label."""
+        if self.label == label:
+            return self
+        
+        for child in self.children:
+            result = child._find_node(label)
+            if result is not None:
+                return result
+        
+        return None
+    
+    def _get_new_children(self, old_node, path_labels):
+        """Get children for new tree, excluding those on the path."""
+        new_children = []
+        
+        for child in old_node.children:
+            if child.label not in path_labels:
+                # This child stays as a normal child
+                new_children.append(child.dup())
+            else:
+                # This child is on the path - need to invert it
+                # Find its children that are NOT on the path
+                inverted = self._invert_node(child, path_labels)
+                new_children.append(inverted)
+        
+        return sorted(new_children)
+    
+    def _invert_node(self, node, path_labels):
+        """Invert a node on the path (make its parent a child)."""
+        # This node's label is on the path
+        # We want to create a new node with this label
+        # and add all its children except those continuing on the path
+        
+        new_node = Tree(node.label)
+        
+        for child in node.children:
+            if child.label not in path_labels:
+                new_node.children.append(child.dup())
+        
+        return new_node
+    
+    def dup(self):
+        """Create a deep copy of this tree."""
+        new_children = [child.dup() for child in self.children]
+        return Tree(self.label, new_children)
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+        
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+            
+        Returns:
+            List of labels forming the path
+            
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+>>>>>>> REPLACE
+````
+
+The implementation works as follows:
+
+1. **`from_pov(from_node)`**:
+   - Finds the path from the current root to `from_node`
+   - Creates a new tree with `from_node` as root
+   - Inverts the parent-child relationships along the path
+   - Preserves all other relationships
+
+2. **`path_to(from_node, to_node)`**:
+   - Re-orients the tree at `from_node` (making it the root)
+   - Finds the path from the new root to `to_node`
+   - Returns the path as a list of labels
+
+3. **Helper methods**:
+   - `_find_path()`: Finds the path from current root to a target
+   - `_find_node()`: Locates a node by label
+   - `_get_new_children()`: Gets children for reoriented node
+   - `_invert_node()`: Inverts relationships for nodes on the path
+   - `dup()`: Creates a deep copy of the tree
+
+```bash
+cd pov && python -m pytest pov_test.py -v
+```
+Tokens: 15k sent, 1.3k received. Cost: $0.02 message, $0.07 session.
+Applied edit to pov/pov.py
+Commit ad12a81 feat: implement tree re-rooting and path-finding algorithms
+
+cd pov && python -m pytest pov_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+FFFFFFFFF....F.                                                          [100%]
+=================================== FAILURES ===================================
+______________ PovTest.test_can_find_path_from_nodes_other_than_x ______________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_from_nodes_other_than_x>
+
+    def test_can_find_path_from_nodes_other_than_x(self):
+        tree = Tree("parent", [Tree("a"), Tree("x"), Tree("b"), Tree("c")])
+        expected = ["a", "parent", "c"]
+>       self.assertEqual(tree.path_to("a", "c"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x7f280a927650>, from_node = 'a', to_node = 'c'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+    
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+    
+        Returns:
+            List of labels forming the path
+    
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+    
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:143: ValueError
+________________ PovTest.test_can_find_path_not_involving_root _________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_not_involving_root>
+
+    def test_can_find_path_not_involving_root(self):
+        tree = Tree(
+            "grandparent",
+            [Tree("parent", [Tree("x"), Tree("sibling-0"), Tree("sibling-1")])],
+        )
+        expected = ["x", "parent", "sibling-1"]
+>       self.assertEqual(tree.path_to("x", "sibling-1"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:134: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x7f280a927c80>, from_node = 'x'
+to_node = 'sibling-1'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+    
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+    
+        Returns:
+            List of labels forming the path
+    
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+    
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:143: ValueError
+_____________________ PovTest.test_can_find_path_to_cousin _____________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_to_cousin>
+
+    def test_can_find_path_to_cousin(self):
+        tree = Tree(
+            "grandparent",
+            [
+                Tree(
+                    "parent",
+                    [
+                        Tree("x", [Tree("kid-0"), Tree("kid-1")]),
+                        Tree("sibling-0"),
+                        Tree("sibling-1"),
+                    ],
+                ),
+                Tree("uncle", [Tree("cousin-0"), Tree("cousin-1")]),
+            ],
+        )
+        expected = ["x", "parent", "grandparent", "uncle", "cousin-1"]
+>       self.assertEqual(tree.path_to("x", "cousin-1"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x7f280a926690>, from_node = 'x'
+to_node = 'cousin-1'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+    
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+    
+        Returns:
+            List of labels forming the path
+    
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+    
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:143: ValueError
+_____________________ PovTest.test_can_find_path_to_parent _____________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_to_parent>
+
+    def test_can_find_path_to_parent(self):
+        tree = Tree("parent", [Tree("x"), Tree("sibling")])
+        expected = ["x", "parent"]
+>       self.assertEqual(tree.path_to("x", "parent"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:103: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x7f280a926420>, from_node = 'x', to_node = 'parent'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+    
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+    
+        Returns:
+            List of labels forming the path
+    
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+    
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:143: ValueError
+____________________ PovTest.test_can_find_path_to_sibling _____________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_to_sibling>
+
+    def test_can_find_path_to_sibling(self):
+        tree = Tree("parent", [Tree("a"), Tree("x"), Tree("b"), Tree("c")])
+        expected = ["x", "parent", "b"]
+>       self.assertEqual(tree.path_to("x", "b"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x7f280a74c950>, from_node = 'x', to_node = 'b'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+    
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+    
+        Returns:
+            List of labels forming the path
+    
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+    
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:143: ValueError
+_____________ PovTest.test_can_reroot_a_complex_tree_with_cousins ______________
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_complex_tree_with_cousins>
+
+    def test_can_reroot_a_complex_tree_with_cousins(self):
+        tree = Tree(
+            "grandparent",
+            [
+                Tree(
+                    "parent",
+                    [
+                        Tree("x", [Tree("kid-0"), Tree("kid-1")]),
+                        Tree("sibling-0"),
+                        Tree("sibling-1"),
+                    ],
+                ),
+                Tree("uncle", [Tree("cousin-0"), Tree("cousin-1")]),
+            ],
+        )
+        expected = Tree(
+            "x",
+            [
+                Tree("kid-1"),
+                Tree("kid-0"),
+                Tree(
+                    "parent",
+                    [
+                        Tree("sibling-0"),
+                        Tree("sibling-1"),
+                        Tree(
+                            "grandparent",
+                            [Tree("uncle", [Tree("cousin-0"), Tree("cousin-1")])],
+                        ),
+                    ],
+                ),
+            ],
+        )
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:77: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x7f280a925ee0> != <pov.Tree object at 0x7f280a926690> : {"x": [{"kid-0": []}, {"kid-1": []}]} != {"x": [{"kid-0": []}, {"kid-1": []}, {"parent": [{"grandparent": [{"uncle": [{"cousin-0": []}, {"cousin-1": []}]}]}, {"sibling-0": []}, {"sibling-1": []}]}]}
+________ PovTest.test_can_reroot_a_tree_with_a_parent_and_many_siblings ________
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_tree_with_a_parent_and_many_siblings>
+
+    def test_can_reroot_a_tree_with_a_parent_and_many_siblings(self):
+        tree = Tree("parent", [Tree("a"), Tree("x"), Tree("b"), Tree("c")])
+        expected = Tree("x", [Tree("parent", [Tree("a"), Tree("b"), Tree("c")])])
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x7f280a926ae0> != <pov.Tree object at 0x7f280a927fb0> : {"x": []} != {"x": [{"parent": [{"a": []}, {"b": []}, {"c": []}]}]}
+_________ PovTest.test_can_reroot_a_tree_with_a_parent_and_one_sibling _________
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_tree_with_a_parent_and_one_sibling>
+
+    def test_can_reroot_a_tree_with_a_parent_and_one_sibling(self):
+        tree = Tree("parent", [Tree("x"), Tree("sibling")])
+        expected = Tree("x", [Tree("parent", [Tree("sibling")])])
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x7f280a74c6b0> != <pov.Tree object at 0x7f280a9250d0> : {"x": []} != {"x": [{"parent": [{"sibling": []}]}]}
+______ PovTest.test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree ______
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree>
+
+    def test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree(self):
+        tree = Tree(
+            "level-0",
+            [Tree("level-1", [Tree("level-2", [Tree("level-3", [Tree("x")])])])],
+        )
+        expected = Tree(
+            "x",
+            [Tree("level-3", [Tree("level-2", [Tree("level-1", [Tree("level-0")])])])],
+        )
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x7f280a74c8c0> != <pov.Tree object at 0x7f280a74e870> : {"x": []} != {"x": [{"level-3": [{"level-2": [{"level-1": [{"level-0": []}]}]}]}]}
+__ PovTest.test_moves_children_of_the_new_root_to_same_level_as_former_parent __
+
+self = <pov_test.PovTest testMethod=test_moves_children_of_the_new_root_to_same_level_as_former_parent>
+
+    def test_moves_children_of_the_new_root_to_same_level_as_former_parent(self):
+        tree = Tree("parent", [Tree("x", [Tree("kid-0"), Tree("kid-1")])])
+        expected = Tree("x", [Tree("kid-0"), Tree("kid-1"), Tree("parent")])
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x7f280a74e900> != <pov.Tree object at 0x7f280a74c980> : {"x": [{"kid-0": []}, {"kid-1": []}]} != {"x": [{"kid-0": []}, {"kid-1": []}, {"parent": []}]}
+=========================== short test summary info ============================
+FAILED pov/pov_test.py::PovTest::test_can_find_path_from_nodes_other_than_x
+FAILED pov/pov_test.py::PovTest::test_can_find_path_not_involving_root - Valu...
+FAILED pov/pov_test.py::PovTest::test_can_find_path_to_cousin - ValueError: N...
+FAILED pov/pov_test.py::PovTest::test_can_find_path_to_parent - ValueError: N...
+FAILED pov/pov_test.py::PovTest::test_can_find_path_to_sibling - ValueError: ...
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_complex_tree_with_cousins
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_tree_with_a_parent_and_many_siblings
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_tree_with_a_parent_and_one_sibling
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree
+FAILED pov/pov_test.py::PovTest::test_moves_children_of_the_new_root_to_same_level_as_former_parent
+10 failed, 5 passed in 0.12s
+Added 343 lines of output to the chat.
+Looking at the test failures, I can see the main issues:
+
+1. **`from_pov()` is not properly reconstructing the tree** - it's only keeping the target node's original children, but it should include the parent (now inverted) as a new child along with siblings.
+
+2. **`path_to()` is failing** because `from_pov()` isn't working correctly.
+
+The key insight is that when re-rooting:
+- Find the path from current root to target node
+- Build a new tree where:
+  - Target becomes the root
+  - Target keeps its original children
+  - The old parent becomes a new child (with siblings but excluding the target)
+  - Continue this inversion up the tree
+
+Let me completely rewrite the logic:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def from_pov(self, from_node):
+        """Re-root the tree at from_node.
+        
+        Args:
+            from_node: The label of the node to make the new root
+            
+        Returns:
+            A new Tree re-rooted at from_node
+            
+        Raises:
+            ValueError: If from_node is not found in the tree
+        """
+        # Find the path from current root to from_node
+        path = self._find_path(from_node)
+        if path is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Build the new tree by inverting the path
+        # Start with from_node as the new root (with no children yet)
+        new_root = Tree(from_node)
+        current = new_root
+        
+        # Traverse the path backwards (from from_node towards old root)
+        for i in range(len(path) - 1, 0, -1):
+            parent_label = path[i - 1]
+            # Create a new node for the parent
+            parent_node = Tree(parent_label)
+            current.children.append(parent_node)
+            current = parent_node
+        
+        # Now we need to add siblings and other descendants
+        # Find the node that was from_node in the old tree
+        old_from_node = self._find_node(from_node)
+        new_root.children = self._get_new_children(old_from_node, set(path))
+        
+        return new_root
+    
+    def _find_path(self, target):
+        """Find path from root to target node. Returns list of labels or None."""
+        return self._find_path_helper(target, [self.label])
+    
+    def _find_path_helper(self, target, current_path):
+        """Helper for finding path."""
+        if self.label == target:
+            return current_path
+        
+        for child in self.children:
+            result = child._find_path_helper(target, current_path + [child.label])
+            if result is not None:
+                return result
+        
+        return None
+    
+    def _find_node(self, label):
+        """Find and return the node with given label."""
+        if self.label == label:
+            return self
+        
+        for child in self.children:
+            result = child._find_node(label)
+            if result is not None:
+                return result
+        
+        return None
+    
+    def _get_new_children(self, old_node, path_labels):
+        """Get children for new tree, excluding those on the path."""
+        new_children = []
+        
+        for child in old_node.children:
+            if child.label not in path_labels:
+                # This child stays as a normal child
+                new_children.append(child.dup())
+            else:
+                # This child is on the path - need to invert it
+                # Find its children that are NOT on the path
+                inverted = self._invert_node(child, path_labels)
+                new_children.append(inverted)
+        
+        return sorted(new_children)
+    
+    def _invert_node(self, node, path_labels):
+        """Invert a node on the path (make its parent a child)."""
+        # This node's label is on the path
+        # We want to create a new node with this label
+        # and add all its children except those continuing on the path
+        
+        new_node = Tree(node.label)
+        
+        for child in node.children:
+            if child.label not in path_labels:
+                new_node.children.append(child.dup())
+        
+        return new_node
+    
+    def dup(self):
+        """Create a deep copy of this tree."""
+        new_children = [child.dup() for child in self.children]
+        return Tree(self.label, new_children)
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+        
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+            
+        Returns:
+            List of labels forming the path
+            
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Now find path from reoriented root to to_node
+        path = reoriented._find_path(to_node)
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+=======
+    def from_pov(self, from_node):
+        """Re-root the tree at from_node.
+        
+        Args:
+            from_node: The label of the node to make the new root
+            
+        Returns:
+            A new Tree re-rooted at from_node
+            
+        Raises:
+            ValueError: If from_node is not found in the tree
+        """
+        # Find the target node in the tree
+        target_node = self._find_node(from_node)
+        if target_node is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Build path from from_node back to current root
+        path = self._get_path_to_root(from_node)
+        if path is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Create new root with from_node
+        new_root = Tree(from_node)
+        
+        # Duplicate all original children of from_node
+        for child in target_node.children:
+            new_root.children.append(child.dup())
+        
+        # Now invert the path: for each node in the path going towards old root,
+        # make it a child (inverted)
+        if len(path) > 1:
+            # path[0] is from_node, path[1] is its parent in original tree, etc.
+            current = new_root
+            for i in range(1, len(path)):
+                parent_label = path[i]
+                parent_node = self._find_node(parent_label)
+                
+                # Create inverted parent node
+                inverted_parent = Tree(parent_label)
+                
+                # Add all siblings of path[i-1] (excluding path[i-1] itself)
+                prev_child_label = path[i - 1]
+                for sibling in parent_node.children:
+                    if sibling.label != prev_child_label:
+                        inverted_parent.children.append(sibling.dup())
+                
+                # Add the inverted parent to current's children
+                current.children.append(inverted_parent)
+                current = inverted_parent
+        
+        return new_root
+    
+    def _get_path_to_root(self, target):
+        """Get path from target node to root (inclusive).
+        Returns None if target not found."""
+        return self._get_path_to_root_helper(target, [])
+    
+    def _get_path_to_root_helper(self, target, path_so_far):
+        """Helper that builds path from found node back to root."""
+        if self.label == target:
+            return [target] + path_so_far
+        
+        for child in self.children:
+            result = child._get_path_to_root_helper(target, [self.label] + path_so_far)
+            if result is not None:
+                return result
+        
+        return None
+    
+    def _find_node(self, label):
+        """Find and return the node with given label."""
+        if self.label == label:
+            return self
+        
+        for child in self.children:
+            result = child._find_node(label)
+            if result is not None:
+                return result
+        
+        return None
+    
+    def dup(self):
+        """Create a deep copy of this tree."""
+        new_children = [child.dup() for child in self.children]
+        return Tree(self.label, new_children)
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node.
+        
+        Args:
+            from_node: Starting node label
+            to_node: Ending node label
+            
+        Returns:
+            List of labels forming the path
+            
+        Raises:
+            ValueError: If either node is not found or no path exists
+        """
+        # Re-root the tree at from_node to make path finding easier
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Now find path from reoriented root to to_node using depth-first search
+        path = reoriented._find_path_in_tree(to_node, [from_node])
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+    
+    def _find_path_in_tree(self, target, current_path):
+        """Find path from current node to target node."""
+        if self.label == target:
+            return current_path
+        
+        for child in self.children:
+            result = child._find_path_in_tree(target, current_path + [child.label])
+            if result is not None:
+                return result
+        
+        return None
+>>>>>>> REPLACE
+````
+
+The key changes:
+
+1. **`from_pov()` now works correctly**:
+   - Finds the target node
+   - Gets the path from target back to the original root
+   - Creates new root with target's original children intact
+   - Inverts parent relationships by walking up the path and adding inverted parents with their siblings (excluding the previous node on the path)
+
+2. **`_get_path_to_root()`**: Returns path from target node back to root (not root to target)
+
+3. **`_find_path_in_tree()`**: Simple DFS to find path from current node to target after re-rooting
+
+4. **Removed `_get_new_children()` and `_invert_node()`** as they were overcomplicating the logic
+
+```bash
+cd pov && python -m pytest pov_test.py -v
+```
+Tokens: 24k sent, 2.1k received. Cost: $0.04 message, $0.10 session.
+Applied edit to pov/pov.py
+Commit 13f26ae fix: correct tree re-rooting and path finding logic
+
+cd pov && python -m pytest pov_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added dot-dsl/dot_dsl.py to the chat
+
+dot-dsl/dot_dsl.py
+> 
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/dot-dsl/.docs/instructions.md to 
+read-only files.
+Added /home/user/.cache/hkaider/sess_keep/work/s11/dot-dsl/dot_dsl_test.py to 
+read-only files.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+Looking at the test file, I need to implement the `Graph.__init__` method to:
+
+1. Accept an optional `data` parameter (list of tuples)
+2. Initialize `nodes`, `edges`, and `attrs` as empty collections
+3. Parse the data to populate these collections based on item type (NODE, EDGE, ATTR)
+4. Validate the data structure and raise appropriate errors
+
+Let me analyze the test cases to understand the requirements:
+
+- `NODE` items are tuples of `(NODE, name, attrs_dict)` → stored in `self.nodes` as `Node` objects
+- `EDGE` items are tuples of `(EDGE, src, dst, attrs_dict)` → stored in `self.edges` as `Edge` objects
+- `ATTR` items are tuples of `(ATTR, key, value)` → stored in `self.attrs` as a dict
+- Must validate that data is a list, items are tuples with correct lengths, and raise specific TypeErrors/ValueErrors
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+class Graph:
+    def __init__(self, data=None):
+        pass
+=======
+class Graph:
+    def __init__(self, data=None):
+        self.nodes = []
+        self.edges = []
+        self.attrs = {}
+
+        if data is None:
+            data = []
+
+        if not isinstance(data, list):
+            raise TypeError('Graph data malformed')
+
+        for item in data:
+            if not isinstance(item, tuple) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+
+            item_type = item[0]
+
+            if item_type == NODE:
+                self._process_node(item)
+            elif item_type == EDGE:
+                self._process_edge(item)
+            elif item_type == ATTR:
+                self._process_attr(item)
+            else:
+                raise ValueError('Unknown item')
+
+    def _process_node(self, item):
+        if len(item) != 3:
+            raise ValueError('Node is malformed')
+        _, name, attrs = item
+        self.nodes.append(Node(name, attrs))
+
+    def _process_edge(self, item):
+        if len(item) != 4:
+            raise ValueError('Edge is malformed')
+        _, src, dst, attrs = item
+        self.edges.append(Edge(src, dst, attrs))
+
+    def _process_attr(self, item):
+        if len(item) != 3:
+            raise ValueError('Attribute is malformed')
+        _, key, value = item
+        self.attrs[key] = value
+>>>>>>> REPLACE
+```
+
+Now let's run the tests to verify the implementation:
+
+```bash
+cd dot-dsl && python -m pytest dot_dsl_test.py -v
+```
+Tokens: 8.8k sent, 550 received. Cost: $0.01 message, $0.12 session.
+Applied edit to dot-dsl/dot_dsl.py
+Commit 4e2212b feat: implement Graph class with node, edge, and attr parsing
+
+cd dot-dsl && python -m pytest dot_dsl_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+.........F..                                                             [100%]
+=================================== FAILURES ===================================
+_____________________ DotDslTest.test_malformed_graph_item _____________________
+
+self = <dot_dsl_test.DotDslTest testMethod=test_malformed_graph_item>
+
+    def test_malformed_graph_item(self):
+        with self.assertRaises(TypeError) as err:
+            Graph([()])
+        self.assertEqual(type(err.exception), TypeError)
+        self.assertEqual(err.exception.args[0], "Graph item incomplete")
+    
+    
+        with self.assertRaises(TypeError) as err:
+>               Graph([(ATTR, )])
+
+dot-dsl/dot_dsl_test.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+dot-dsl/dot_dsl.py:48: in __init__
+    self._process_attr(item)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def _process_attr(self, item):
+        if len(item) != 3:
+>           raise ValueError('Attribute is malformed')
+E           ValueError: Attribute is malformed
+
+dot-dsl/dot_dsl.py:66: ValueError
+=========================== short test summary info ============================
+FAILED dot-dsl/dot_dsl_test.py::DotDslTest::test_malformed_graph_item - Value...
+1 failed, 11 passed in 0.09s
+Added 31 lines of output to the chat.
+The issue is that `Graph([(ATTR, )])` should raise a `TypeError` with message "Graph item incomplete", but our code is raising a `ValueError` with message "Attribute is malformed".
+
+The problem is that we're validating the item length in the specific `_process_*` methods, but we should validate it earlier in the main loop. Items with incomplete tuples should raise `TypeError` before we try to process them by type.
+
+We need to check that:
+- NODE items have exactly 3 elements
+- EDGE items have exactly 4 elements  
+- ATTR items have exactly 3 elements
+
+If they don't, we should raise `TypeError` with "Graph item incomplete" rather than letting the specific processor methods raise `ValueError`.
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+        for item in data:
+            if not isinstance(item, tuple) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+
+            item_type = item[0]
+
+            if item_type == NODE:
+                self._process_node(item)
+            elif item_type == EDGE:
+                self._process_edge(item)
+            elif item_type == ATTR:
+                self._process_attr(item)
+            else:
+                raise ValueError('Unknown item')
+=======
+        for item in data:
+            if not isinstance(item, tuple) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+
+            item_type = item[0]
+
+            # Validate item structure before processing
+            if item_type == NODE:
+                if len(item) != 3:
+                    raise TypeError('Graph item incomplete')
+                self._process_node(item)
+            elif item_type == EDGE:
+                if len(item) != 4:
+                    raise TypeError('Graph item incomplete')
+                self._process_edge(item)
+            elif item_type == ATTR:
+                if len(item) != 3:
+                    raise TypeError('Graph item incomplete')
+                self._process_attr(item)
+            else:
+                raise ValueError('Unknown item')
+>>>>>>> REPLACE
+```
+
+Now we can simplify the `_process_*` methods since we've already validated the item structure:
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+    def _process_node(self, item):
+        if len(item) != 3:
+            raise ValueError('Node is malformed')
+        _, name, attrs = item
+        self.nodes.append(Node(name, attrs))
+
+    def _process_edge(self, item):
+        if len(item) != 4:
+            raise ValueError('Edge is malformed')
+        _, src, dst, attrs = item
+        self.edges.append(Edge(src, dst, attrs))
+
+    def _process_attr(self, item):
+        if len(item) != 3:
+            raise ValueError('Attribute is malformed')
+        _, key, value = item
+        self.attrs[key] = value
+=======
+    def _process_node(self, item):
+        _, name, attrs = item
+        if not isinstance(name, str) or not isinstance(attrs, dict):
+            raise ValueError('Node is malformed')
+        self.nodes.append(Node(name, attrs))
+
+    def _process_edge(self, item):
+        _, src, dst, attrs = item
+        if not isinstance(src, str) or not isinstance(dst, str) or not isinstance(attrs, dict):
+            raise ValueError('Edge is malformed')
+        self.edges.append(Edge(src, dst, attrs))
+
+    def _process_attr(self, item):
+        _, key, value = item
+        self.attrs[key] = value
+>>>>>>> REPLACE
+```
+
+```bash
+cd dot-dsl && python -m pytest -q -p no:cacheprovider dot_dsl_test.py
+```
+Tokens: 10k sent, 749 received. Cost: $0.01 message, $0.13 session.
+Applied edit to dot-dsl/dot_dsl.py
+Commit 2a0d6ff fix: raise TypeError for incomplete graph items
+
+cd dot-dsl && python -m pytest -q -p no:cacheprovider dot_dsl_test.py
+You can use /undo to undo and discard each aider commit.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added two-bucket/two_bucket.py to the chat
+
+two-bucket/two_bucket.py
+> 
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/two-bucket/.docs/instructions.md 
+to read-only files.
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/two-bucket/two_bucket_test.py to 
+read-only files.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+Looking at the instructions and tests, I need to implement a function that solves the water bucket problem using BFS to find the minimum number of actions needed to measure a goal amount of water.
+
+The key points from the instructions:
+1. Three possible actions: pour one bucket into another, empty a bucket, fill a bucket
+2. Can't end in a state where the starting bucket is empty and the other is full
+3. Return: (number of actions, which bucket has the goal, liters in other bucket)
+4. Raise ValueError if impossible
+
+Let me implement this using BFS:
+
+two-bucket/two_bucket.py
+```python
+<<<<<<< SEARCH
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    pass
+=======
+from collections import deque
+
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    # Validate inputs
+    if goal > max(bucket_one, bucket_two):
+        raise ValueError("goal larger than both buckets is impossible")
+    
+    if goal != 0 and goal != bucket_one and goal != bucket_two:
+        # Check if goal is achievable using GCD (Bezout's identity)
+        from math import gcd
+        if goal % gcd(bucket_one, bucket_two) != 0:
+            raise ValueError("not possible to reach the goal")
+    
+    # Determine starting bucket and other bucket
+    if start_bucket == "one":
+        start_size, other_size = bucket_one, bucket_two
+        start_name, other_name = "one", "two"
+    else:
+        start_size, other_size = bucket_two, bucket_one
+        start_name, other_name = "two", "one"
+    
+    # BFS to find minimum steps
+    # State: (start_bucket_level, other_bucket_level)
+    initial_state = (0, 0)
+    queue = deque([(initial_state, 0)])  # (state, steps)
+    visited = {initial_state}
+    
+    while queue:
+        (start_level, other_level), steps = queue.popleft()
+        
+        # Check if we've reached the goal
+        if start_level == goal:
+            return (steps, start_name, other_level)
+        if other_level == goal:
+            return (steps, other_name, start_level)
+        
+        # Generate all possible next states
+        next_states = []
+        
+        # Action 1: Fill start bucket
+        if start_level < start_size:
+            next_states.append((start_size, other_level))
+        
+        # Action 2: Fill other bucket
+        if other_level < other_size:
+            next_states.append((start_level, other_size))
+        
+        # Action 3: Empty start bucket
+        if start_level > 0:
+            next_states.append((0, other_level))
+        
+        # Action 4: Empty other bucket
+        if other_level > 0:
+            next_states.append((start_level, 0))
+        
+        # Action 5: Pour start into other
+        if start_level > 0 and other_level < other_size:
+            pour_amount = min(start_level, other_size - other_level)
+            next_states.append((start_level - pour_amount, other_level + pour_amount))
+        
+        # Action 6: Pour other into start
+        if other_level > 0 and start_level < start_size:
+            pour_amount = min(other_level, start_size - start_level)
+            next_states.append((start_level + pour_amount, other_level - pour_amount))
+        
+        for next_state in next_states:
+            # Check the constraint: can't have start empty and other full
+            if not (next_state[0] == 0 and next_state[1] == other_size):
+                if next_state not in visited:
+                    visited.add(next_state)
+                    queue.append((next_state, steps + 1))
+    
+    raise ValueError("not possible to reach the goal")
+>>>>>>> REPLACE
+```
+
+```bash
+cd two-bucket && python -m pytest two_bucket_test.py -v
+```
+Tokens: 11k sent, 814 received. Cost: $0.01 message, $0.14 session.
+Applied edit to two-bucket/two_bucket.py
+Commit e17c097 feat: implement water bucket measurement with BFS algorithm
+
+cd two-bucket && python -m pytest two_bucket_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+.........                                                                [100%]
+9 passed in 0.03s
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added poker/poker.py to the chat
+
+poker/poker.py
+> 
+Added /home/user/.cache/hkaider/sess_keep/work/s11/poker/.docs/instructions.md 
+to read-only files.
+Added /home/user/.cache/hkaider/sess_keep/work/s11/poker/poker_test.py to 
+read-only files.
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+Looking at the tests, I need to implement a poker hand evaluator that:
+
+1. Takes a list of poker hands (5-card hands as strings)
+2. Returns the best hand(s) in the same order they appear in the input
+3. Handles all standard poker hand rankings from high card to straight flush
+4. Properly handles ties with kicker cards
+5. Correctly handles aces (high in straights like 10-J-Q-K-A, low in straights like A-2-3-4-5)
+
+I'll implement helper functions to parse cards, evaluate hands, and compare them:
+
+poker/poker.py
+```python
+<<<<<<< SEARCH
+def best_hands(hands):
+    pass
+=======
+def best_hands(hands):
+    """
+    Given a list of poker hands, return a list of the best hand(s).
+    Hands are returned in the order they appeared in the input.
+    """
+    if not hands:
+        return []
+    
+    # Parse and evaluate each hand
+    evaluated_hands = []
+    for i, hand_str in enumerate(hands):
+        cards = parse_hand(hand_str)
+        rank = evaluate_hand(cards)
+        evaluated_hands.append((i, hand_str, rank))
+    
+    # Find the best rank
+    best_rank = max(evaluated_hands, key=lambda x: x[2])[2]
+    
+    # Return hands that match the best rank, in original order
+    return [hand_str for i, hand_str, rank in evaluated_hands if rank == best_rank]
+
+
+def parse_hand(hand_str):
+    """Parse a hand string into a list of (rank, suit) tuples."""
+    cards = []
+    tokens = hand_str.split()
+    for token in tokens:
+        rank = token[:-1]  # All but last character
+        suit = token[-1]   # Last character
+        cards.append((rank, suit))
+    return cards
+
+
+def evaluate_hand(cards):
+    """
+    Evaluate a hand and return a comparable rank tuple.
+    Higher tuples represent better hands.
+    """
+    # Convert rank strings to numeric values for comparison
+    rank_values = {
+        '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8,
+        '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14
+    }
+    
+    numeric_ranks = sorted([rank_values[rank] for rank, suit in cards], reverse=True)
+    suits = [suit for rank, suit in cards]
+    
+    # Check for flush
+    is_flush = len(set(suits)) == 1
+    
+    # Check for straight
+    is_straight, straight_high = check_straight(numeric_ranks)
+    
+    # Count ranks
+    rank_counts = {}
+    for rank in numeric_ranks:
+        rank_counts[rank] = rank_counts.get(rank, 0) + 1
+    
+    # Sort by count then by rank value
+    sorted_counts = sorted(rank_counts.items(), key=lambda x: (x[1], x[0]), reverse=True)
+    counts = [count for rank, count in sorted_counts]
+    kickers = [rank for rank, count in sorted_counts]
+    
+    # Determine hand type
+    if is_straight and is_flush:
+        # Straight flush: (8, straight_high_card, kickers)
+        return (8, straight_high, tuple(kickers))
+    elif counts == [4, 1]:
+        # Four of a kind: (7, quad_rank, kicker)
+        return (7, kickers[0], tuple(kickers[1:]))
+    elif counts == [3, 2]:
+        # Full house: (6, trips_rank, pair_rank)
+        return (6, kickers[0], kickers[1])
+    elif is_flush:
+        # Flush: (5, kickers in order)
+        return (5, tuple(numeric_ranks))
+    elif is_straight:
+        # Straight: (4, straight_high_card, kickers)
+        return (4, straight_high, tuple(kickers))
+    elif counts == [3, 1, 1]:
+        # Three of a kind: (3, trips_rank, kickers)
+        return (3, kickers[0], tuple(kickers[1:]))
+    elif counts == [2, 2, 1]:
+        # Two pair: (2, high_pair, low_pair, kicker)
+        pair1, pair2 = max(kickers[0], kickers[1]), min(kickers[0], kickers[1])
+        kicker = kickers[2]
+        return (2, pair1, pair2, kicker)
+    elif counts == [2, 1, 1, 1]:
+        # One pair: (1, pair_rank, kickers)
+        return (1, kickers[0], tuple(kickers[1:]))
+    else:
+        # High card: (0, kickers)
+        return (0, tuple(numeric_ranks))
+
+
+def check_straight(numeric_ranks):
+    """
+    Check if ranks form a straight.
+    Returns (is_straight, high_card_of_straight)
+    Handles the special case of A-2-3-4-5 (wheel).
+    """
+    # Check regular straight
+    if numeric_ranks[0] - numeric_ranks[4] == 4 and len(set(numeric_ranks)) == 5:
+        return True, numeric_ranks[0]
+    
+    # Check for wheel (A-2-3-4-5): Ace acts as 1
+    if numeric_ranks == [14, 5, 4, 3, 2]:
+        return True, 5  # In a wheel, the high card is 5
+    
+    return False, 0
+>>>>>>> REPLACE
+```
+
+```bash
+cd poker && python -m pytest poker_test.py -v
+```
+Tokens: 13k sent, 1.3k received. Cost: $0.02 message, $0.16 session.
+Applied edit to poker/poker.py
+Commit ca5deae feat: implement poker hand evaluator with all rankings
+
+cd poker && python -m pytest poker_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+.....................................                                    [100%]
+37 passed in 0.14s
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added bowling/bowling.py to the chat
+
+bowling/bowling.py
+> 
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/bowling/.docs/instructions.md to 
+read-only files.
+Added /home/user/.cache/hkaider/sess_keep/work/s11/bowling/bowling_test.py to 
+read-only files.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+Looking at the bowling tests and instructions, I need to implement a bowling game scorer that:
+
+1. Tracks rolls and validates them
+2. Handles open frames, spares, and strikes with their bonuses
+3. Handles the special 10th frame (which may have bonus rolls)
+4. Calculates the total score
+
+Let me implement this step-by-step:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+class BowlingGame:
+    def __init__(self):
+        pass
+
+    def roll(self, pins):
+        pass
+
+    def score(self):
+        pass
+=======
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+        
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+        
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+        
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+                raise Exception("game is already complete")
+            
+            # Validate 10th frame rolls
+            rolls_in_10th = len(self.rolls) - self._get_rolls_before_10th()
+            
+            if rolls_in_10th == 0:
+                # First roll of 10th frame
+                pass
+            elif rolls_in_10th == 1:
+                # Second roll of 10th frame
+                prev_roll = self.rolls[-1]
+                # If first roll was a strike, second can be anything up to 10
+                # If first roll wasn't a strike, can't exceed 10 total
+                if prev_roll != 10 and prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+            elif rolls_in_10th == 2:
+                # Third roll of 10th frame (bonus)
+                prev_roll = self.rolls[-1]
+                # If previous roll was a strike, this can be up to 10
+                # Otherwise need to check context
+                if prev_roll != 10:
+                    # Previous roll wasn't a strike
+                    # Check if roll before that was a strike
+                    roll_before_prev = self.rolls[-2]
+                    if roll_before_prev != 10:
+                        # Neither was a strike, so prev and this can't exceed 10
+                        if prev_roll + pins > 10:
+                            raise Exception("pins cannot exceed 10 in this round")
+        
+        self.rolls.append(pins)
+
+    def score(self):
+        """Calculate and return the total game score."""
+        # Validate game is complete
+        if not self._is_game_complete():
+            raise Exception("game is incomplete")
+        
+        total_score = 0
+        roll_idx = 0
+        
+        for frame in range(10):
+            if self.rolls[roll_idx] == 10:
+                # Strike
+                total_score += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                roll_idx += 1
+            elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                # Spare
+                total_score += 10 + self.rolls[roll_idx + 2]
+                roll_idx += 2
+            else:
+                # Open frame
+                total_score += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                roll_idx += 2
+        
+        return total_score
+
+    def _is_first_roll_in_frame(self):
+        """Check if the next roll would be the first in a frame."""
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 10:
+            if roll_idx == len(self.rolls):
+                return True
+            
+            if frame < 9:
+                if self.rolls[roll_idx] == 10:
+                    # Strike - one roll frame
+                    roll_idx += 1
+                else:
+                    # Two roll frame
+                    roll_idx += 2
+            else:
+                # Frame 10
+                if self.rolls[roll_idx] == 10:
+                    # Strike in 10th, need 2 more rolls
+                    roll_idx += 1
+                elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                    # Spare in 10th, need 1 more roll
+                    roll_idx += 2
+                else:
+                    # Open in 10th, no more rolls
+                    roll_idx += 2
+                break
+            
+            frame += 1
+        
+        # If we're here, we need to check if the last frame is complete
+        frame = 0
+        roll_idx = 0
+        
+        while roll_idx < len(self.rolls):
+            if frame >= 9:
+                break
+            
+            if roll_idx >= len(self.rolls):
+                return True
+            
+            if self.rolls[roll_idx] == 10:
+                roll_idx += 1
+            else:
+                roll_idx += 2
+            
+            frame += 1
+        
+        # In frame 10 or beyond
+        if frame < 9:
+            # Still before frame 10
+            return roll_idx == len(self.rolls)
+        
+        # In frame 10
+        rolls_in_10th = len(self.rolls) - roll_idx
+        
+        if rolls_in_10th == 0:
+            return True
+        elif rolls_in_10th == 1:
+            return self.rolls[roll_idx] != 10
+        else:
+            return False
+
+    def _get_current_frame_number(self):
+        """Get the current frame number (1-10)."""
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 10:
+            if frame < 9:
+                if self.rolls[roll_idx] == 10:
+                    roll_idx += 1
+                else:
+                    roll_idx += 2
+            else:
+                break
+            
+            frame += 1
+        
+        return frame + 1
+
+    def _get_rolls_before_10th(self):
+        """Get the number of rolls before frame 10."""
+        roll_idx = 0
+        
+        for frame in range(9):
+            if self.rolls[roll_idx] == 10:
+                roll_idx += 1
+            else:
+                roll_idx += 2
+        
+        return roll_idx
+
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) < 12:
+            return False
+        
+        # Check if we have enough rolls
+        roll_idx = 0
+        
+        for frame in range(9):
+            if roll_idx >= len(self.rolls):
+                return False
+            
+            if self.rolls[roll_idx] == 10:
+                roll_idx += 1
+            else:
+                roll_idx += 2
+        
+        # Now check frame 10
+        if roll_idx >= len(self.rolls):
+            return False
+        
+        first_10th = self.rolls[roll_idx]
+        
+        if first_10th == 10:
+            # Strike in 10th, need 2 more rolls
+            return roll_idx + 3 <= len(self.rolls)
+        elif roll_idx + 1 >= len(self.rolls):
+            return False
+        elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+            # Spare in 10th, need 1 more roll
+            return roll_idx + 3 <= len(self.rolls)
+        else:
+            # Open frame in 10th, no more rolls needed
+            return roll_idx + 2 <= len(self.rolls)
+>>>>>>> REPLACE
+```
+
+```bash
+cd bowling && python -m pytest bowling_test.py -v
+```
+Tokens: 15k sent, 1.8k received. Cost: $0.02 message, $0.19 session.
+Applied edit to bowling/bowling.py
+Commit 0f5d10b feat: implement bowling game scorer with strike and spare bonuses
+
+cd bowling && python -m pytest bowling_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+.FFFFF...FFFFFFFFFFFFF.FFFFFFF.                                          [100%]
+=================================== FAILURES ===================================
+________ BowlingTest.test_a_spare_followed_by_zeros_is_worth_ten_points ________
+
+self = <bowling_test.BowlingTest testMethod=test_a_spare_followed_by_zeros_is_worth_ten_points>
+
+    def test_a_spare_followed_by_zeros_is_worth_ten_points(self):
+        rolls = [6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a0500>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once _
+
+self = <bowling_test.BowlingTest testMethod=test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once>
+
+    def test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 7]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d56a600>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+___ BowlingTest.test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll ___
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll>
+
+    def test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll(self):
+        rolls = [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d56b9e0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once _
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once>
+
+    def test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 7, 1]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a0890>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus _
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus>
+
+    def test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a1280>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:122: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d56b9e0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d569340>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a00e0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a1b50>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+___________ BowlingTest.test_cannot_roll_after_bonus_roll_for_spare ____________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_after_bonus_roll_for_spare>
+
+    def test_cannot_roll_after_bonus_roll_for_spare(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 2]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a22a0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+__________ BowlingTest.test_cannot_roll_after_bonus_rolls_for_strike ___________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_after_bonus_rolls_for_strike>
+
+    def test_cannot_roll_after_bonus_rolls_for_strike(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 3, 2]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a2c60>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_________ BowlingTest.test_cannot_roll_if_game_already_has_ten_frames __________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_if_game_already_has_ten_frames>
+
+    def test_cannot_roll_if_game_already_has_ten_frames(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:171: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d56ba40>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+________ BowlingTest.test_consecutive_spares_each_get_a_one_roll_bonus _________
+
+self = <bowling_test.BowlingTest testMethod=test_consecutive_spares_each_get_a_one_roll_bonus>
+
+    def test_consecutive_spares_each_get_a_one_roll_bonus(self):
+        rolls = [5, 5, 3, 7, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a2240>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_______ BowlingTest.test_consecutive_strikes_each_get_the_two_roll_bonus _______
+
+self = <bowling_test.BowlingTest testMethod=test_consecutive_strikes_each_get_the_two_roll_bonus>
+
+    def test_consecutive_strikes_each_get_the_two_roll_bonus(self):
+        rolls = [10, 10, 10, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a1070>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points _
+
+self = <bowling_test.BowlingTest testMethod=test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points>
+
+    def test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 0, 1]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a35f0>, pins = 10
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+__ BowlingTest.test_points_scored_in_the_roll_after_a_spare_are_counted_twice __
+
+self = <bowling_test.BowlingTest testMethod=test_points_scored_in_the_roll_after_a_spare_are_counted_twice>
+
+    def test_points_scored_in_the_roll_after_a_spare_are_counted_twice(self):
+        rolls = [6, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a3d10>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus _
+
+self = <bowling_test.BowlingTest testMethod=test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus>
+
+    def test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus(
+        self,
+    ):
+        rolls = [10, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d6601d0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll _
+
+self = <bowling_test.BowlingTest testMethod=test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll>
+
+    def test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 7, 3]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a36b0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d56b650>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+________ BowlingTest.test_should_be_able_to_score_a_game_with_all_zeros ________
+
+self = <bowling_test.BowlingTest testMethod=test_should_be_able_to_score_a_game_with_all_zeros>
+
+    def test_should_be_able_to_score_a_game_with_all_zeros(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d660530>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+__ BowlingTest.test_should_be_able_to_score_a_game_with_no_strikes_or_spares ___
+
+self = <bowling_test.BowlingTest testMethod=test_should_be_able_to_score_a_game_with_no_strikes_or_spares>
+
+    def test_should_be_able_to_score_a_game_with_no_strikes_or_spares(self):
+        rolls = [3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d660c20>, pins = 6
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+___ BowlingTest.test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls ____
+
+self = <bowling_test.BowlingTest testMethod=test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls>
+
+    def test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d6611f0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike _
+
+self = <bowling_test.BowlingTest testMethod=test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike>
+
+    def test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d6618e0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike _
+
+self = <bowling_test.BowlingTest testMethod=test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike>
+
+    def test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a36b0>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+_ BowlingTest.test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 5]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x7ff03d5a0f80>, pins = 0
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+    
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+    
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+    
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+>               raise Exception("game is already complete")
+E               Exception: game is already complete
+
+bowling/bowling.py:34: Exception
+=========================== short test summary info ============================
+FAILED bowling/bowling_test.py::BowlingTest::test_a_spare_followed_by_zeros_is_worth_ten_points
+FAILED bowling/bowling_test.py::BowlingTest::test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_after_bonus_roll_for_spare
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_after_bonus_rolls_for_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_if_game_already_has_ten_frames
+FAILED bowling/bowling_test.py::BowlingTest::test_consecutive_spares_each_get_a_one_roll_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_consecutive_strikes_each_get_the_two_roll_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points
+FAILED bowling/bowling_test.py::BowlingTest::test_points_scored_in_the_roll_after_a_spare_are_counted_twice
+FAILED bowling/bowling_test.py::BowlingTest::test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll
+FAILED bowling/bowling_test.py::BowlingTest::test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+FAILED bowling/bowling_test.py::BowlingTest::test_should_be_able_to_score_a_game_with_all_zeros
+FAILED bowling/bowling_test.py::BowlingTest::test_should_be_able_to_score_a_game_with_no_strikes_or_spares
+FAILED bowling/bowling_test.py::BowlingTest::test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls
+FAILED bowling/bowling_test.py::BowlingTest::test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+25 failed, 6 passed in 0.72s
+Added 1301 lines of output to the chat.
+The core issue is that the game completion logic is too strict. The problem is in `_is_game_complete()` - it's checking `len(self.rolls) < 12` at the start, which means after 12 rolls it returns `True`, blocking further rolls even if the 10th frame isn't actually complete yet.
+
+The logic needs to properly track:
+1. Frames 1-9: each is either 1 roll (strike) or 2 rolls
+2. Frame 10: needs bonus rolls based on what happens (strike = 2 bonus, spare = 1 bonus, open = 0 bonus)
+
+Let me rewrite this with a cleaner approach:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+        
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+        
+        # Determine which frame we're in
+        frame_number = self._get_current_frame_number()
+        
+        if frame_number < 10:
+            # Frames 1-9: validate against previous roll in frame
+            if self._is_first_roll_in_frame():
+                # First roll of a frame - only need to check it's not > 10
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        else:
+            # Frame 10: special handling for bonus rolls
+            if len(self.rolls) >= 12:
+                # Already have enough rolls
+                raise Exception("game is already complete")
+            
+            # Validate 10th frame rolls
+            rolls_in_10th = len(self.rolls) - self._get_rolls_before_10th()
+            
+            if rolls_in_10th == 0:
+                # First roll of 10th frame
+                pass
+            elif rolls_in_10th == 1:
+                # Second roll of 10th frame
+                prev_roll = self.rolls[-1]
+                # If first roll was a strike, second can be anything up to 10
+                # If first roll wasn't a strike, can't exceed 10 total
+                if prev_roll != 10 and prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+            elif rolls_in_10th == 2:
+                # Third roll of 10th frame (bonus)
+                prev_roll = self.rolls[-1]
+                # If previous roll was a strike, this can be up to 10
+                # Otherwise need to check context
+                if prev_roll != 10:
+                    # Previous roll wasn't a strike
+                    # Check if roll before that was a strike
+                    roll_before_prev = self.rolls[-2]
+                    if roll_before_prev != 10:
+                        # Neither was a strike, so prev and this can't exceed 10
+                        if prev_roll + pins > 10:
+                            raise Exception("pins cannot exceed 10 in this round")
+        
+        self.rolls.append(pins)
+
+    def score(self):
+        """Calculate and return the total game score."""
+        # Validate game is complete
+        if not self._is_game_complete():
+            raise Exception("game is incomplete")
+        
+        total_score = 0
+        roll_idx = 0
+        
+        for frame in range(10):
+            if self.rolls[roll_idx] == 10:
+                # Strike
+                total_score += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                roll_idx += 1
+            elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                # Spare
+                total_score += 10 + self.rolls[roll_idx + 2]
+                roll_idx += 2
+            else:
+                # Open frame
+                total_score += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                roll_idx += 2
+        
+        return total_score
+
+    def _is_first_roll_in_frame(self):
+        """Check if the next roll would be the first in a frame."""
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 10:
+            if roll_idx == len(self.rolls):
+                return True
+            
+            if frame < 9:
+                if self.rolls[roll_idx] == 10:
+                    # Strike - one roll frame
+                    roll_idx += 1
+                else:
+                    # Two roll frame
+                    roll_idx += 2
+            else:
+                # Frame 10
+                if self.rolls[roll_idx] == 10:
+                    # Strike in 10th, need 2 more rolls
+                    roll_idx += 1
+                elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                    # Spare in 10th, need 1 more roll
+                    roll_idx += 2
+                else:
+                    # Open in 10th, no more rolls
+                    roll_idx += 2
+                break
+            
+            frame += 1
+        
+        # If we're here, we need to check if the last frame is complete
+        frame = 0
+        roll_idx = 0
+        
+        while roll_idx < len(self.rolls):
+            if frame >= 9:
+                break
+            
+            if roll_idx >= len(self.rolls):
+                return True
+            
+            if self.rolls[roll_idx] == 10:
+                roll_idx += 1
+            else:
+                roll_idx += 2
+            
+            frame += 1
+        
+        # In frame 10 or beyond
+        if frame < 9:
+            # Still before frame 10
+            return roll_idx == len(self.rolls)
+        
+        # In frame 10
+        rolls_in_10th = len(self.rolls) - roll_idx
+        
+        if rolls_in_10th == 0:
+            return True
+        elif rolls_in_10th == 1:
+            return self.rolls[roll_idx] != 10
+        else:
+            return False
+
+    def _get_current_frame_number(self):
+        """Get the current frame number (1-10)."""
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 10:
+            if frame < 9:
+                if self.rolls[roll_idx] == 10:
+                    roll_idx += 1
+                else:
+                    roll_idx += 2
+            else:
+                break
+            
+            frame += 1
+        
+        return frame + 1
+
+    def _get_rolls_before_10th(self):
+        """Get the number of rolls before frame 10."""
+        roll_idx = 0
+        
+        for frame in range(9):
+            if self.rolls[roll_idx] == 10:
+                roll_idx += 1
+            else:
+                roll_idx += 2
+        
+        return roll_idx
+
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) < 12:
+            return False
+        
+        # Check if we have enough rolls
+        roll_idx = 0
+        
+        for frame in range(9):
+            if roll_idx >= len(self.rolls):
+                return False
+            
+            if self.rolls[roll_idx] == 10:
+                roll_idx += 1
+            else:
+                roll_idx += 2
+        
+        # Now check frame 10
+        if roll_idx >= len(self.rolls):
+            return False
+        
+        first_10th = self.rolls[roll_idx]
+        
+        if first_10th == 10:
+            # Strike in 10th, need 2 more rolls
+            return roll_idx + 3 <= len(self.rolls)
+        elif roll_idx + 1 >= len(self.rolls):
+            return False
+        elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+            # Spare in 10th, need 1 more roll
+            return roll_idx + 3 <= len(self.rolls)
+        else:
+            # Open frame in 10th, no more rolls needed
+            return roll_idx + 2 <= len(self.rolls)
+=======
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+
+    def roll(self, pins):
+        """Record a roll in the game."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("pins cannot be negative")
+        if pins > 10:
+            raise Exception("pins cannot be more than 10")
+        
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("game is already complete")
+        
+        # Determine which frame we're in
+        frames_so_far = self._count_completed_frames()
+        
+        if frames_so_far < 9:
+            # Frames 1-9
+            if self._is_first_roll_of_frame(frames_so_far):
+                # First roll of a frame - no additional constraints
+                pass
+            else:
+                # Second roll of a frame
+                prev_roll = self.rolls[-1]
+                if prev_roll != 10 and prev_roll + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+        elif frames_so_far == 9:
+            # Frame 10 - need to check how many rolls we have in this frame
+            rolls_in_10th = len(self.rolls) - self._count_rolls_before_frame(9)
+            
+            if rolls_in_10th == 0:
+                # First roll of 10th frame - no constraints
+                pass
+            elif rolls_in_10th == 1:
+                # Second roll of 10th frame
+                first_roll_10th = self.rolls[-1]
+                if first_roll_10th != 10 and first_roll_10th + pins > 10:
+                    raise Exception("pins in frame cannot exceed 10")
+            elif rolls_in_10th == 2:
+                # Third roll (bonus) of 10th frame
+                second_roll_10th = self.rolls[-1]
+                first_roll_10th = self.rolls[-2]
+                
+                # If first was a strike, second can be anything, third can be anything up to 10
+                # If first was not a strike but second makes spare, third can be anything up to 10
+                # If first was not a strike and second didn't make spare, can't have a third roll
+                if first_roll_10th == 10:
+                    # First was a strike, second can be anything
+                    # Third must respect: if second is not 10, third is limited
+                    if second_roll_10th != 10 and second_roll_10th + pins > 10:
+                        raise Exception("pins cannot exceed 10 in this round")
+                elif first_roll_10th + second_roll_10th == 10:
+                    # Second made a spare, third can be anything up to 10
+                    pass
+                else:
+                    # Neither strike nor spare, shouldn't have a third roll
+                    raise Exception("game is already complete")
+        else:
+            # More than 10 frames
+            raise Exception("game is already complete")
+        
+        self.rolls.append(pins)
+
+    def score(self):
+        """Calculate and return the total game score."""
+        if not self._is_game_complete():
+            raise Exception("game is incomplete")
+        
+        total_score = 0
+        roll_idx = 0
+        
+        for frame in range(10):
+            if self.rolls[roll_idx] == 10:
+                # Strike
+                total_score += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                roll_idx += 1
+            elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                # Spare
+                total_score += 10 + self.rolls[roll_idx + 2]
+                roll_idx += 2
+            else:
+                # Open frame
+                total_score += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                roll_idx += 2
+        
+        return total_score
+
+    def _count_completed_frames(self):
+        """Count how many complete frames have been rolled."""
+        roll_idx = 0
+        frame_count = 0
+        
+        while roll_idx < len(self.rolls) and frame_count < 10:
+            if frame_count < 9:
+                # Frames 1-9
+                if self.rolls[roll_idx] == 10:
+                    # Strike - 1 roll completes the frame
+                    roll_idx += 1
+                    frame_count += 1
+                elif roll_idx + 1 < len(self.rolls):
+                    # Two rolls complete the frame
+                    roll_idx += 2
+                    frame_count += 1
+                else:
+                    # Only have 1 roll, frame not complete
+                    break
+            else:
+                # Frame 10 - special handling
+                if roll_idx < len(self.rolls):
+                    first_10th = self.rolls[roll_idx]
+                    if first_10th == 10:
+                        # Strike in 10th - need 2 more rolls
+                        if roll_idx + 2 < len(self.rolls):
+                            frame_count += 1
+                        break
+                    elif roll_idx + 1 < len(self.rolls):
+                        second_10th = self.rolls[roll_idx + 1]
+                        if first_10th + second_10th == 10:
+                            # Spare in 10th - need 1 more roll
+                            if roll_idx + 2 < len(self.rolls):
+                                frame_count += 1
+                            break
+                        else:
+                            # Open frame in 10th - no more rolls needed
+                            frame_count += 1
+                            break
+                break
+        
+        return frame_count
+
+    def _is_first_roll_of_frame(self, frame_num):
+        """Check if we're about to roll the first roll of the given frame."""
+        roll_idx = self._count_rolls_before_frame(frame_num)
+        return len(self.rolls) == roll_idx
+
+    def _count_rolls_before_frame(self, frame_num):
+        """Count rolls before a given frame number (0-indexed)."""
+        roll_idx = 0
+        
+        for frame in range(min(frame_num, 9)):
+            if roll_idx < len(self.rolls):
+                if self.rolls[roll_idx] == 10:
+                    roll_idx += 1
+                else:
+                    roll_idx += 2
+        
+        return roll_idx
+
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        return self._count_completed_frames() == 10
+>>>>>>> REPLACE
+```
+
+```bash
+cd bowling && python -m pytest bowling_test.py -v
+```
+Tokens: 49k sent, 3.2k received. Cost: $0.06 message, $0.25 session.
+Applied edit to bowling/bowling.py
+Commit b4c30b3 fix: rewrite bowling game logic to properly track frame 
+completion
+
+cd bowling && python -m pytest bowling_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added go-counting/go_counting.py to the chat
+
+go-counting/go_counting.py
+> 
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/go-counting/.docs/instructions.md 
+to read-only files.
+Added 
+/home/user/.cache/hkaider/sess_keep/work/s11/go-counting/go_counting_test.py to
+read-only files.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+I'll implement the Go counting solution. Let me break down the approach:
+
+1. **`__init__`**: Store the board and calculate its dimensions
+2. **`territory(x, y)`**: Use flood fill to find all connected empty intersections from a given coordinate, determine who owns them (by checking boundary stones), and return both the owner and the territory
+3. **`territories()`**: Call `territory()` for each empty space on the board, tracking visited spaces to avoid duplicates
+
+The key insight from the instructions is that a territory belongs to a player if all neighbors (recursively) are either that player's stones or empty spaces that belong to that player's territory. If we encounter stones from multiple different players while doing flood fill, it's neutral territory (NONE).
+
+Here's the implementation:
+
+go-counting/go_counting.py
+````python
+<<<<<<< SEARCH
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    def __init__(self, board):
+        pass
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        pass
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        pass
+=======
+BLACK = "B"
+WHITE = "W"
+NONE = ""
+
+
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    def __init__(self, board):
+        self.board = board
+        self.height = len(board)
+        self.width = len(board[0]) if board else 0
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        # Validate coordinates
+        if x < 0 or x >= self.width or y < 0 or y >= self.height:
+            raise ValueError("Invalid coordinate")
+
+        # If the coordinate is a stone, return empty territory
+        cell = self.board[y][x]
+        if cell != " ":
+            return (NONE, set())
+
+        # Flood fill to find connected empty spaces and boundary stones
+        visited = set()
+        territory = set()
+        boundary_stones = set()
+
+        def flood_fill(px, py):
+            if (px, py) in visited:
+                return
+            if px < 0 or px >= self.width or py < 0 or py >= self.height:
+                return
+
+            visited.add((px, py))
+            cell = self.board[py][px]
+
+            if cell == " ":
+                # Empty space - part of territory
+                territory.add((px, py))
+                # Explore neighbors
+                flood_fill(px + 1, py)
+                flood_fill(px - 1, py)
+                flood_fill(px, py + 1)
+                flood_fill(px, py - 1)
+            else:
+                # Stone - record as boundary
+                boundary_stones.add(cell)
+
+        flood_fill(x, y)
+
+        # Determine owner based on boundary stones
+        if len(boundary_stones) == 1:
+            owner = boundary_stones.pop()
+        else:
+            owner = NONE
+
+        return (owner, territory)
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        result = {BLACK: set(), WHITE: set(), NONE: set()}
+        visited = set()
+
+        for y in range(self.height):
+            for x in range(self.width):
+                if (x, y) not in visited and self.board[y][x] == " ":
+                    owner, territory = self.territory(x, y)
+                    result[owner].update(territory)
+                    visited.update(territory)
+
+        return result
+>>>>>>> REPLACE
+````
+
+The solution works as follows:
+
+1. **Constants**: Define BLACK, WHITE, and NONE for the three possible owners
+2. **`__init__`**: Store board dimensions for validation and iteration
+3. **`territory(x, y)`**: 
+   - Validates coordinates
+   - Returns empty territory if coordinate is a stone
+   - Uses flood fill to find all connected empty spaces
+   - During flood fill, tracks which stones border the territory
+   - If only one type of stone borders it, that player owns it; otherwise it's neutral (NONE)
+4. **`territories()`**: 
+   - Iterates through the entire board
+   - For each unvisited empty space, calls `territory()` to find its owner and spaces
+   - Marks visited spaces to avoid recalculating the same territory
+   - Returns aggregated results for all three owners
+
+```bash
+python -m pytest go-counting/go_counting_test.py -v
+```
+Tokens: 9.0k sent, 1.3k received. Cost: $0.02 message, $0.27 session.
+Applied edit to go-counting/go_counting.py
+Commit 24706bf feat: implement go-counting territory detection with flood fill
+
+python -m pytest go-counting/go_counting_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+...........                                                              [100%]
+11 passed in 0.04s
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+Dropping all files from the chat session.
+
+> 

@@ -54,6 +54,9 @@ sentry_litellm._input_callback = _input_callback  # before init: setup_once regi
 COUNT = "--count-every-call" in sys.argv
 if COUNT:
     sys.argv.remove("--count-every-call")
+KEEP = "--keep-summaries" in sys.argv   # fix/aider_summaries.py: use the summaries aider pays for
+if KEEP:
+    sys.argv.remove("--keep-summaries")
 
 sentry_sdk.init(
     dsn=os.environ["SENTRY_DSN"],
@@ -70,6 +73,13 @@ if COUNT:
         import aider_counted  # noqa: F401  (patches aider on import; fix/aider_counted.py)
     except ImportError:  # installed with pip
         from fix import aider_counted  # noqa: F401
+
+if KEEP:
+    try:
+        sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "fix"))
+        import aider_summaries  # noqa: F401
+    except ImportError:
+        from fix import aider_summaries  # noqa: F401
 
 import aider.models as models  # noqa: E402
 from aider import commands, repo  # noqa: E402
@@ -149,6 +159,30 @@ def simple_send_with_retries(self, messages):
 
 
 models.Model.simple_send_with_retries = simple_send_with_retries
+
+_summarize_end = base_coder.Coder.summarize_end
+
+
+def summarize_end(self):
+    """Record whether aider used the summary it paid for: a span per outcome, aider.summary_kept true or false."""
+    if self.summarizer_thread is None:
+        return _summarize_end(self)
+    self.summarizer_thread.join()
+    before, n_before, n_summarized = self.done_messages, len(self.done_messages), len(self.summarizing_messages or [])
+    got = bool(self.summarized_done_messages)
+    res = _summarize_end(self)
+    kept = self.done_messages is not before
+    with sentry_sdk.start_span(op="aider.summary_result", name="summary used" if kept else ("summary thrown away" if got else "summary failed")) as s:
+        s.set_data("aider.summary_kept", kept)
+        s.set_data("aider.summary_returned", got)
+        s.set_data("aider.history_messages_before", n_before)
+        s.set_data("aider.history_messages_summarized", n_summarized)
+        s.set_data("aider.history_messages_after", len(self.done_messages))
+        s.set_data("gen_ai.conversation.id", CONV)
+    return res
+
+
+base_coder.Coder.summarize_end = summarize_end
 
 
 @atexit.register

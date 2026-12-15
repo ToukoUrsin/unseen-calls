@@ -39,6 +39,11 @@ Cutting the hidden calls, rather than counting them: the same 12 task lists with
 
     CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
 
+Keeping the summaries: aider 0.86.2 throws away the chat summaries it pays for (`Coder.summarize_end` swaps one in only if the history hasn't changed, and the edit notice and the next task change it before the check). `sentry_aider.py` records each outcome as an `aider.summary_result` span; in stock run 3 (environment `sentry-aider-haiku-r3`) Sentry counts **118 of 118 thrown away**. `fix/aider_summaries.py` keeps a summary whenever the summarized messages are still the start of the history: same task lists (environment `sentry-aider-haiku-keep`), 47 of 47 used, **$5.24** at list price against $9.63, 68 of 96 tasks passing against 61.
+
+    COUNT=--keep-summaries SENTRY_ENV=sentry-aider-haiku-keep LANE=sentry-haiku-keep ROOT=... ./bench/study_sentry.sh
+    python3 analysis/summary_outcomes.py web/static/data/summary_outcomes.json
+
 Is it only aider? The same 12 task lists in opencode 1.19.6 (one session per chat, Haiku 4.5 through `bench/anthropic_relay.py`, which sends every call to Sentry, environment `sentry-opencode-haiku`): opencode's own session costs add up to **$12.34** and the relay's usage at Anthropic's prices (cache included) to **$12.45**. The only call opencode leaves out is its title call, one per chat (12 calls, $0.09); 94 of 96 tasks passed.
 
     SENTRY_ENV=sentry-opencode-haiku ... uvicorn anthropic_relay:app --port 18978 --app-dir bench    # relay, then:

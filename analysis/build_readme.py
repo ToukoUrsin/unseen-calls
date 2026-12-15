@@ -10,6 +10,11 @@ _fxp = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "sessions_sen
 FXA = json.load(open(_fxp))["all"] if os.path.exists(_fxp) else None
 _CL = json.load(open(os.path.join(DD, "sessions_sentry_clear.json")))["all"]; _AP = json.load(open(os.path.join(DD, "aider_printed.json")))
 _CLP = sum(c.get("tasks_passed", 0) for c in _AP["clear"].values()); _FXP = sum(c.get("tasks_passed", 0) for c in _AP["fix"].values())
+_SO = json.load(open(os.path.join(DD, "summary_outcomes.json")))
+_R3 = json.load(open(os.path.join(DD, "sessions_sentry_r3.json")))["all"]; _KP = json.load(open(os.path.join(DD, "sessions_sentry_keep.json")))["all"]
+_SO3T = _SO["sentry-aider-haiku-r3"]["by_outcome"].get("summary thrown away", 0); _SO3N = sum(_SO["sentry-aider-haiku-r3"]["by_outcome"].values())
+_SOKU = _SO["sentry-aider-haiku-keep"]["by_outcome"].get("summary used", 0); _SOKN = sum(_SO["sentry-aider-haiku-keep"]["by_outcome"].values())
+_APX = json.load(open(os.path.join(DD, "aider_printed.json"))); _R3P = sum(c.get("tasks_passed", 0) for c in _APX["stock3"].values()); _KPP = sum(c.get("tasks_passed", 0) for c in _APX["keep"].values())
 _OC = json.load(open(os.path.join(DD, "sessions_opencode.json")))["all"] if os.path.exists(os.path.join(DD, "sessions_opencode.json")) else None
 _S2 = json.load(open(os.path.join(DD, "sessions_sentry_r2.json")))["all"]; _C2 = json.load(open(os.path.join(DD, "sessions_sentry_clear_r2.json")))["all"]
 _LP = lambda a_: sum(v["in_tok"] / 1e6 + 5 * v["out_tok"] / 1e6 for v in a_["by_kind"].values())
@@ -27,6 +32,11 @@ The same {FXA['chats']} task lists through it, traced by Sentry (environment `se
 Cutting the hidden calls, rather than counting them: the same {FXA['chats']} task lists with stock aider and `/clear` typed after each task, so each task starts with an empty chat history (environment `sentry-aider-haiku-clear`). Sentry's token counts at list price come to **${_CL['list_usd']:.2f}** (against ${SS['sentry_cost_usd']:.2f} with the history kept), with {_CL['by_kind']['summary']['calls']:.0f} summary calls instead of {SS['by_kind']['summary']['calls']:.0f}; {_CLP} of 96 tasks pass, against {_FXP} in the wrapper run. aider printed ${_CL['aider_said_session_cost']:.2f}. Second runs of both (environments `sentry-aider-haiku-r2` and `sentry-aider-haiku-clear-r2`): stock aider printed ${_S2['aider_said_session_cost']:.2f} for ${_LP(_S2):.2f} of Sentry's tokens with {_S2P} of 96 tasks passing; with `/clear`, ${_C2['aider_said_session_cost']:.2f} for ${_LP(_C2):.2f} with {_C2P} passing. Every run side by side: the claims page.
 
     CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
+
+Keeping the summaries: aider 0.86.2 throws away the chat summaries it pays for (`Coder.summarize_end` swaps one in only if the history hasn't changed, and the edit notice and the next task change it before the check). `sentry_aider.py` records each outcome as an `aider.summary_result` span; in stock run 3 (environment `sentry-aider-haiku-r3`) Sentry counts **{_SO3T} of {_SO3N} thrown away**. `fix/aider_summaries.py` keeps a summary whenever the summarized messages are still the start of the history: same task lists (environment `sentry-aider-haiku-keep`), {_SOKU} of {_SOKN} used, **${_LP(_KP):.2f}** at list price against ${_LP(_R3):.2f}, {_KPP} of 96 tasks passing against {_R3P}.
+
+    COUNT=--keep-summaries SENTRY_ENV=sentry-aider-haiku-keep LANE=sentry-haiku-keep ROOT=... ./bench/study_sentry.sh
+    python3 analysis/summary_outcomes.py web/static/data/summary_outcomes.json
 """ + ("" if not _OC else f"""
 Is it only aider? The same {FXA['chats']} task lists in opencode 1.19.6 (one session per chat, Haiku 4.5 through `bench/anthropic_relay.py`, which sends every call to Sentry, environment `sentry-opencode-haiku`): opencode's own session costs add up to **${_OC['opencode_printed_usd']:.2f}** and the relay's usage at Anthropic's prices (cache included) to **${_OC['relay_usd']:.2f}**. The only call opencode leaves out is its title call, one per chat ({_OC['hidden_calls']} calls, ${_OC['hidden_usd']:.2f}); {_OC['tasks_passed']} of 96 tasks passed.
 

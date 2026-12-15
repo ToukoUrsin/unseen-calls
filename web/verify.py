@@ -14,7 +14,8 @@ import httpx
 ORG = os.environ.get("SENTRY_ORG", "touko-ursin"); PROJ = os.environ.get("SENTRY_PROJECT_ID", "4512580045701120")
 TOKEN = os.environ.get("SENTRY_READ_TOKEN")
 DATA = Path(__file__).parent / "static" / "data"
-RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry-aider-haiku-fix3"], "clear": ["sentry-aider-haiku-clear"], "stock2": ["sentry-aider-haiku-r2"], "clear2": ["sentry-aider-haiku-clear-r2"]}
+RUNS = {"stock": ["sentry-aider-haiku", "sentry-aider-haiku-b"], "fix": ["sentry-aider-haiku-fix3"], "clear": ["sentry-aider-haiku-clear"], "stock2": ["sentry-aider-haiku-r2"], "clear2": ["sentry-aider-haiku-clear-r2"],
+        "stock3": ["sentry-aider-haiku-r3"], "keep": ["sentry-aider-haiku-keep"]}
 LIST_IN, LIST_OUT = 1.0, 5.0
 SITE = "https://hk-sentry-2026-12-02.fly.dev"
 CACHE = {}
@@ -46,6 +47,7 @@ async def study():
         # every independent Sentry read at once: a cold /verify used to take about a minute
         T_oc = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat" + (" gen_ai.conversation.id:[" + ",".join(OC_CONVS) + "]" if OC_CONVS else "")), ("environment", "sentry-opencode-haiku"), ("field", "relay.call_kind"), ("field", "count()"),
                                                ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")]))
+        T_so = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:aider.summary_result"), ("field", "environment"), ("field", "span.description"), ("field", "count()")]))
         T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
         T_lv = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30))
         T_oa = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sessions-openai"), ("field", "relay.call_kind"), ("field", "count()"),
@@ -108,6 +110,9 @@ async def study():
                                     "at_list_price": round(sum(k["at_list_price"] for k in kinds.values()), 2), "at_openai_prices_with_cache": round(sum(k["at_openai_prices_with_cache"] for k in kinds.values()), 2),
                                     "aider_printed": so.get("aider_said_session_cost")}
         pr = await T_pr
+        so = {}
+        for x in await T_so: so.setdefault(x["environment"], {})[x["span.description"]] = int(x["count()"])
+        out["summary_outcomes"] = so
         try:
             ocs = json.loads((DATA / "sessions_opencode.json").read_text())["all"]
             out["opencode"] = {"environment": "sentry-opencode-haiku", "by_kind": {r.get("relay.call_kind") or "agent_step": {"calls": int(r["count()"]), "input_tokens": int(r["sum(gen_ai.usage.input_tokens)"] or 0),
@@ -126,6 +131,8 @@ SOURCE_CHECKS = [("models.py", 327, 327, "every model starts with a 1,024-token 
                  ("history.py", 116, 116, "the chat summarizer calls simple_send_with_retries"),
                  ("models.py", 1044, 1049, "simple_send_with_retries returns the reply's text and drops its usage"),
                  ("coders/base_coder.py", 2016, 2019, "without usage on a streamed reply, aider estimates the tokens itself"),
+                 ("coders/base_coder.py", 1031, 1032, "a finished chat summary replaces the history only if the history has not changed since"),
+                 ("coders/base_coder.py", 1036, 1045, "after starting a summary, aider adds the edit notice to the history it is comparing against"),
                  ("args.py", 185, 191, "the weak model is documented as the one for commit messages and chat history summarization"),
                  ("args.py", 233, 237, "prompt caching is off unless you ask for it")]
 
@@ -198,7 +205,7 @@ async def _refresh():
 def text(v):
     L = [f"Unseen calls: every number in the post, read from Sentry's API at {v['read_at']}", f"  ({v['source']})", ""]
     if v.get("note"): L += ["  NOTE: " + v["note"], ""]
-    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py"), ("clear", "Same task lists, stock aider, typing /clear after each task"), ("stock2", "Stock aider again: a second run of the same 12 task lists"), ("clear2", "/clear after each task again: a second run")):
+    for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py"), ("clear", "Same task lists, stock aider, typing /clear after each task"), ("stock2", "Stock aider again: a second run of the same 12 task lists"), ("clear2", "/clear after each task again: a second run"), ("stock3", "Stock aider, a third run, with each summary's fate recorded"), ("keep", "aider with fix/aider_summaries.py (--keep-summaries)")):
         if run not in v: continue
         R = v[run]; T = R["total"]
         L += [f"{title}  (Sentry environments: {', '.join(R['environments'])})",
@@ -211,6 +218,9 @@ def text(v):
               f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}" + (f"; tasks whose tests pass after the chat: {T['tasks_passed']} of 96" if T.get('tasks_passed') is not None else ""),
               "  By part of aider: " + ", ".join(f"{k} {b['calls']} calls ${b['at_list_price']:.2f}" for k, b in sorted(R["by_kind"].items())), ""]
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
+    so = v.get("summary_outcomes") or {}
+    if so:
+        L += ["What aider did with each chat summary it paid for (span op aider.summary_result, written by sentry_aider.py when aider decides): " + "; ".join(f"{e}: " + ", ".join(f"{k} {n}" for k, n in sorted(d.items())) for e, d in sorted(so.items())), ""]
     oc = v.get("opencode") or {}
     if oc.get("by_kind"):
         L += [f"opencode on the same 12 task lists (Sentry environment {oc['environment']}, every call through the relay): calls by kind from Sentry: " + ", ".join(f"{k} {b['calls']} calls, {b['input_tokens']:,} in ({b['cache_read_tokens']:,} cache reads), {b['output_tokens']:,} out" for k, b in sorted(oc['by_kind'].items())),
