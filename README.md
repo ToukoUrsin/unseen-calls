@@ -38,6 +38,12 @@ The same 12 task lists through it, traced by Sentry (environment `sentry-aider-h
 Cutting the hidden calls, rather than counting them: the same 12 task lists with stock aider and `/clear` typed after each task, so each task starts with an empty chat history (environment `sentry-aider-haiku-clear`). Sentry's token counts at list price come to **$4.08** (against $10.33 with the history kept), with 19 summary calls instead of 145; 61 of 96 tasks pass, against 57 in the wrapper run. aider printed $2.54. Second runs of both (environments `sentry-aider-haiku-r2` and `sentry-aider-haiku-clear-r2`): stock aider printed $5.22 for $10.37 of Sentry's tokens with 55 of 96 tasks passing; with `/clear`, $2.38 for $3.63 with 62 passing. Every run side by side: the claims page.
 
     CLEAR=1 SENTRY_ENV=sentry-aider-haiku-clear ROOT=... ./bench/study_sentry.sh
+
+Is it only aider? The same 12 task lists in opencode 1.19.6 (one session per chat, Haiku 4.5 through `bench/anthropic_relay.py`, which sends every call to Sentry, environment `sentry-opencode-haiku`): opencode's own session costs add up to **$12.34** and the relay's usage at Anthropic's prices (cache included) to **$12.45**. The only call opencode leaves out is its title call, one per chat (12 calls, $0.09); 94 of 96 tasks passed.
+
+    SENTRY_ENV=sentry-opencode-haiku ... uvicorn anthropic_relay:app --port 18978 --app-dir bench    # relay, then:
+    OPENCODE=opencode ROOT=... ./bench/study_opencode.sh
+    python3 analysis/opencode_sessions.py ROOT web/static/data/sessions_opencode.json
     python3 analysis/sessions_sentry.py sentry-aider-haiku-clear LOGS_DIR web/static/data/sessions_sentry_clear.json
 
 ## Earlier runs

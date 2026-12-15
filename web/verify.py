@@ -40,6 +40,8 @@ async def study():
            "list_price_per_million": {"input": LIST_IN, "output": LIST_OUT, "model": "claude-haiku-4-5-20251001"}}
     async with httpx.AsyncClient() as c:
         # every independent Sentry read at once: a cold /verify used to take about a minute
+        T_oc = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sentry-opencode-haiku"), ("field", "relay.call_kind"), ("field", "count()"),
+                                               ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")]))
         T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
         T_lv = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "live-aider"), ("field", "gen_ai.conversation.id"), ("field", "aider.call_kind"), ("field", "count()"), ("sort", "gen_ai.conversation.id")], pages=30))
         T_oa = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat"), ("environment", "sessions-openai"), ("field", "relay.call_kind"), ("field", "count()"),
@@ -102,6 +104,13 @@ async def study():
                                     "at_list_price": round(sum(k["at_list_price"] for k in kinds.values()), 2), "at_openai_prices_with_cache": round(sum(k["at_openai_prices_with_cache"] for k in kinds.values()), 2),
                                     "aider_printed": so.get("aider_said_session_cost")}
         pr = await T_pr
+        try:
+            ocs = json.loads((DATA / "sessions_opencode.json").read_text())["all"]
+            out["opencode"] = {"environment": "sentry-opencode-haiku", "by_kind": {r.get("relay.call_kind") or "agent_step": {"calls": int(r["count()"]), "input_tokens": int(r["sum(gen_ai.usage.input_tokens)"] or 0),
+                               "cache_read_tokens": int(r["sum(gen_ai.usage.input_tokens.cached)"] or 0), "output_tokens": int(r["sum(gen_ai.usage.output_tokens)"] or 0)} for r in await T_oc},
+                               "opencode_printed_usd": ocs["opencode_printed_usd"], "relay_usd": ocs["relay_usd"], "title_usd": ocs["hidden_usd"], "tasks_passed": ocs["tasks_passed"]}
+        except Exception as e:
+            out["opencode"] = {"error": str(e)[:200]}
         out["sentry_price_history"] = sorted([{"environment": r["environment"], "first_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["min(timestamp)"])), "last_span": time.strftime("%Y-%m-%d %H:%M", time.gmtime(r["max(timestamp)"])),
                                                 "usd_per_million_in": round(r["sum(gen_ai.cost.input_tokens)"] / r["sum(gen_ai.usage.input_tokens)"] * 1e6, 4), "usd_per_million_out": round(r["sum(gen_ai.cost.output_tokens)"] / r["sum(gen_ai.usage.output_tokens)"] * 1e6, 4)}
                                                for r in pr if str(r.get("environment", "")).startswith("sentry-aider") and r.get("sum(gen_ai.usage.input_tokens)") and r.get("sum(gen_ai.usage.output_tokens)")], key=lambda x: x["first_span"])
@@ -198,6 +207,10 @@ def text(v):
               f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}" + (f"; tasks whose tests pass after the chat: {T['tasks_passed']} of 96" if T.get('tasks_passed') is not None else ""),
               "  By part of aider: " + ", ".join(f"{k} {b['calls']} calls ${b['at_list_price']:.2f}" for k, b in sorted(R["by_kind"].items())), ""]
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
+    oc = v.get("opencode") or {}
+    if oc.get("by_kind"):
+        L += [f"opencode on the same 12 task lists (Sentry environment {oc['environment']}, every call through the relay): calls by kind from Sentry: " + ", ".join(f"{k} {b['calls']} calls, {b['input_tokens']:,} in ({b['cache_read_tokens']:,} cache reads), {b['output_tokens']:,} out" for k, b in sorted(oc['by_kind'].items())),
+              f"  opencode's own session costs add up to ${oc['opencode_printed_usd']:.2f}; the relay's usage at Anthropic's prices (cache included) ${oc['relay_usd']:.2f}; title calls ${oc['title_usd']:.2f}; tasks passing {oc['tasks_passed']} of 96 (saved from the run).", ""]
     lr = v["live_runs"]
     L += [f"Live runs on the demo page so far (environment live-aider): {lr['runs']}, {lr['with_a_hidden_call']} with a call aider never shows ({lr['with_a_commit_message']} with a commit message, {lr['with_a_summary']} with a summary).", ""]
     ph = v.get("sentry_price_history")

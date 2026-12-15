@@ -23,6 +23,7 @@ client = httpx.AsyncClient(timeout=httpx.Timeout(600.0, connect=20.0))
 HIDDEN = [
     ("summary", re.compile(r"summari[sz]e (this|the) (partial )?conversation|\*Briefly\* summarize|create a summary of the conversation|compact", re.I)),
     ("commit_message", re.compile(r"commit message", re.I)),
+    ("title", re.compile(r"title generator|generate a (short )?title|you are a title|create a title|thread title", re.I)),
 ]
 RUNS = {}
 FORCE = os.environ.get("FORCE_MODEL")  # the gateway only knows dated ids: claude-haiku-4-5 -> claude-haiku-4-5-20251001
