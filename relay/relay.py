@@ -292,7 +292,7 @@ async def chat(request):
                        text=(content or "")[:400], head=head[:400], tools_offered=len(tools), schema=schema_chars))
 
     if not stream:
-        r, info = await upstream(client.post, UP + "/chat/completions", json=body, headers=hdr, body=body, wait=3 * PRIMARY_WAIT); up.update(info)
+        r, info = await upstream(client.post, UP + "/chat/completions", json=body, headers=hdr, body=body, wait=(CALL_WAIT if t in RUN_MODEL else 3 * PRIMARY_WAIT)); up.update(info)   # a live run stays on one model: a slow answer is waited for, not sent to a bigger model, so both lanes compare like with like
         if isinstance(r, Exception):
             finish(599, None, None, None, err=repr(r)); return JSONResponse({"error": {"message": repr(r)}}, status_code=502)
         if r.status_code != 200:
