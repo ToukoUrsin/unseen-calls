@@ -249,7 +249,7 @@ def text(v):
         L += [f"  {'TOTAL':<17}{'$%.2f' % T['aider_printed']:>14}{T['calls']:>13}{T['input_tokens']:>11,}{T['output_tokens']:>11,}{'$%.2f' % T['at_list_price']:>14}{'$%.2f' % T['sentry_cost_field']:>18}",
               f"  aider's own 'Tokens: N sent' lines add up to {T['aider_tokens_sent_printed']:,}; Sentry recorded {T['input_tokens']:,} input tokens.",
               f"  Sentry's own price on these spans: ${T['sentry_price_per_million_in']}/M in, ${T['sentry_price_per_million_out']}/M out (Anthropic list: $1/M in, $5/M out)." + ("" if abs(T['sentry_cost_field'] - T['at_list_price']) < 0.01 else f" So Sentry's cost field reads ${T['sentry_cost_field']:.2f} where the same tokens at list price are ${T['at_list_price']:.2f}: the price differs, not the tokens (price history below)."),
-              f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}" + (f"; tasks whose tests pass after the chat: {T['tasks_passed']} of 96" if T.get('tasks_passed') is not None else ""),
+              f"  Largest difference in one chat, aider printed vs list price: ${T['largest_chat_difference']}",
               "  By part of aider: " + ", ".join(f"{k} {b['calls']} calls ${b['at_list_price']:.2f}" for k, b in sorted(R["by_kind"].items())), ""]
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
     so = v.get("summary_outcomes") or {}
@@ -264,7 +264,7 @@ def text(v):
     oc = v.get("opencode") or {}
     if oc.get("by_kind"):
         L += [f"opencode on the same 12 task lists (Sentry environment {oc['environment']}, every call through the relay): calls by kind from Sentry: " + ", ".join(f"{k} {b['calls']} calls, {b['input_tokens']:,} in ({b['cache_read_tokens']:,} cache reads), {b['output_tokens']:,} out" for k, b in sorted(oc['by_kind'].items())),
-              f"  opencode's own session costs add up to ${oc['opencode_printed_usd']:.2f}; the relay's usage at Anthropic's prices (cache included) ${oc['relay_usd']:.2f}; title calls ${oc['title_usd']:.2f}; tasks passing {oc['tasks_passed']} of 96 (saved from the run).", ""]
+              f"  opencode's own session costs add up to ${oc['opencode_printed_usd']:.2f}; the relay's usage at Anthropic's prices (cache included) ${oc['relay_usd']:.2f}; title calls ${oc['title_usd']:.2f}.", ""]
     lr = v["live_runs"]
     L += [f"Live runs on the demo page so far (environment live-aider): {lr['runs']}, {lr['with_a_hidden_call']} with a call aider never shows ({lr['with_a_commit_message']} with a commit message, {lr['with_a_summary']} with a summary).", ""]
     ph = v.get("sentry_price_history")
@@ -287,16 +287,6 @@ def text(v):
         L += [f"No gateway: the same task lists on {o['model']}, straight to OpenAI's API through the tracing relay (Sentry environment {o['environment']}):",
               f"  {o['calls']} model calls, {o['hidden_calls']} of them commit messages and summaries; aider printed ${o['aider_printed']:.2f}; the calls come to ${o['at_list_price']:.2f} at OpenAI's list price and ${o['at_openai_prices_with_cache']:.2f} with OpenAI's automatic prompt caching priced in.",
               "  " + "; ".join(f"{n}: {k['calls']} calls, {k['input_tokens']:,} in ({k['cached_input_tokens']:,} cached), {k['output_tokens']:,} out" for n, k in sorted(o["by_kind"].items())), ""]
-    for fn, title in (("tokenizer_check.json", "Why aider counts its answers low (saved run of analysis/tokenizer_check.py; rerun it with your own Anthropic key, count_tokens is free)"),
-                      ("gateway_check.json", "My gateway against Anthropic's own count (saved run of analysis/gateway_check.py)")):
-        try: t = json.loads((DATA / fn).read_text())
-        except Exception: continue
-        L.append(title + ":")
-        if "total" in t:
-            L += [f"  aider's estimate {t['total']['aider_estimate']:,} tokens, Anthropic count_tokens {t['total']['anthropic_count']:,} ({t['total']['anthropic_per_aider']}x) on aider's prompts and {len(t['rows']) - 4} exercises' files"]
-        else:
-            L += [f"  {r['copies']}x text: Anthropic count_tokens {r['anthropic_count_tokens']:,}, gateway reported {r['gateway_reported_input']:,} (+{r['difference']}, the preamble)" for r in t["rows"]]
-        L.append("")
     src = v.get("aider_source")
     if src:
         L += ["aider's own source at v0.86.2, fetched from GitHub now (the lines the post cites):"]

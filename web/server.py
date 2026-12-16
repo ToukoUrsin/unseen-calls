@@ -314,6 +314,14 @@ async def inside(request):
     if rid in LIVE and LIVE[rid].get("task") == SUMMARIES:   # a summary check records to its own environment
         return await summaries_api(request)   # a summary check records to its own environment: answer with its read-back
     j = await inside_data(rid)
+    st = LIVE.get(rid)
+    if j.get("pending") and st:
+        end = next((e for e in st["events"] if e.get("type") == "end" and e.get("harness") == "aider"), None)
+        done = next((e.get("t") for e in st["events"] if e.get("type") == "done"), None)
+        if end and end.get("exit_code") == 124 and done and time.time() - done > 300:
+            j.update(pending=False, stopped=True, note="Sentry has no spans for this run's aider lane: aider was stopped at the time limit while NVIDIA's free endpoint was slow or failing, before it could send what it recorded. The relay's trace of the same run has every call that was made.")
+        elif any(e.get("type") == "unavailable" for e in st["events"]):
+            j.update(pending=False, stopped=True, note="Nothing ran: NVIDIA's free model endpoint was not answering.")
     return JSONResponse(j, status_code=502 if "error" in j else 200)
 
 async def inside_data(rid):
@@ -469,6 +477,7 @@ async def verify_summaries(request):
             except Exception: pass
         t_wait, said = time.time(), False
         while True:
+            if await request.is_disconnected(): return   # a reader who left must not start a seven-minute run
             code, r = begin(SUMMARIES)
             if code == 200: break
             if code == 409 and r.get("run") and time.time() - t_wait < 600:   # another visitor's exercise run: wait for it, then start
@@ -494,7 +503,7 @@ async def verify_summaries(request):
                 elif ev.get("type") == "chat":
                     yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} {SUM_KIND.get(ev.get('kind'), ev.get('kind')):<34} {int(ev.get('in_tok') or 0):>8,} tokens in\n"
                 elif ev.get("type") == "end":
-                    yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} chat ended after {ev.get('harness_wall_s')} s; tasks whose tests pass: {ev.get('tasks_passed')} of {ev.get('tasks')}\n"
+                    yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} chat ended after {ev.get('harness_wall_s')} s; tasks whose tests pass: {ev.get('tasks_passed')} of {ev.get('tasks')}" + (" (stopped at the time limit: NVIDIA's free endpoint was slow or failing)" if ev.get("exit_code") == 124 else "") + "\n"
                 elif ev.get("type") == "done": t0 = 0
             if t0 == 0: break
             await asyncio.sleep(1)
