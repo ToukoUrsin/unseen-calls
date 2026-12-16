@@ -378,16 +378,31 @@ async def sum_sentry(rid):
             "read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
 async def sum_all():
-    """Every summary check run on this page (30 days), per lane, by outcome: read from Sentry now."""
-    out = {}
+    """Every summary check run on this page (30 days), per lane, by outcome, plus the cleanest single check: read from Sentry now."""
+    out, checks = {}, {}
     async with httpx.AsyncClient() as c:
-        for lane in SUM_LANES:
-            p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("per_page", "50"), ("sampling", "HIGHEST_ACCURACY"), ("environment", SUM_ENV),
-                 ("query", f"span.op:aider.summary_result gen_ai.conversation.id:summaries-{lane}-live-*"), ("field", "span.description"), ("field", "count()")]
-            r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
-            if r.status_code != 200: raise RuntimeError("Sentry answered %d" % r.status_code)
-            out[lane] = {row.get("span.description"): int(row.get("count()") or 0) for row in r.json().get("data", [])}
-    return out
+        p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("per_page", "100"), ("sampling", "HIGHEST_ACCURACY"), ("environment", SUM_ENV),
+             ("query", "span.op:aider.summary_result"), ("field", "gen_ai.conversation.id"), ("field", "span.description"), ("field", "trace"), ("field", "count()")]
+        r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+        if r.status_code != 200: raise RuntimeError("Sentry answered %d" % r.status_code)
+        for row in r.json().get("data", []):
+            m = re.fullmatch(r"summaries-(aider(?:-keep)?)-(live-[0-9a-f]{8})", row.get("gen_ai.conversation.id") or "")
+            if not m: continue
+            lane, rid, d, n = m.group(1), m.group(2), row.get("span.description"), int(row.get("count()") or 0)
+            out.setdefault(lane, {}); out[lane][d] = out[lane].get(d, 0) + n
+            ch = checks.setdefault(rid, {}).setdefault(lane, {"trace": row.get("trace")}); ch[d] = ch.get(d, 0) + n
+    best = max(((rid, v) for rid, v in checks.items() if "aider" in v and "aider-keep" in v),
+               key=lambda x: min(x[1]["aider"].get("summary thrown away", 0), x[1]["aider-keep"].get("summary used", 0)), default=None)
+    return out, best, len(checks)
+
+def sum_all_text(tot, best, n):
+    L = f"Every summary check run on this page so far ({n} in 30 days), read from Sentry now (span op aider.summary_result, environment {SUM_ENV}):\n" + \
+        "".join(f"  {SUM_NAME[l]:<12} " + (", ".join(f"{d.replace('summary ', '')} {x}" for d, x in sorted((tot.get(l) or {}).items())) or "none yet") + "\n" for l in SUM_LANES)
+    if best:
+        rid, v = best; a, b = v["aider"], v["aider-keep"]
+        L += (f"One check that ran cleanly, {rid}: stock aider threw away {a.get('summary thrown away', 0)} and used {a.get('summary used', 0)} ({SITE}/trace/{a['trace']}); "
+              f"aider + fix used {b.get('summary used', 0)} and threw away {b.get('summary thrown away', 0)} ({SITE}/trace/{b['trace']}).\n")
+    return L
 
 async def sum_poll(rid):
     """After both chats end: read Sentry every 15 s until both lanes' spans are searchable and the numbers hold still (up to about 6 minutes)."""
@@ -470,11 +485,10 @@ async def verify_summaries(request):
     async def gen():
         if SENTRY_READ_TOKEN:
             try:
-                tot = await sum_all()
-                yield ("Every summary check run on this page so far (30 days), read from Sentry now (span op aider.summary_result, environment " + SUM_ENV + "):\n" +
-                       "".join(f"  {SUM_NAME[l]:<12} " + (", ".join(f"{n} {k.replace('summary ', '')}" for k, n in sorted((tot.get(l) or {}).items())) or "none yet") + "\n" for l in SUM_LANES) +
-                       "Now a fresh check, so you can watch it happen.\n\n")
+                tot, best, n = await sum_all()
+                yield sum_all_text(tot, best, n) + ("" if "totals" in request.query_params else "Now a fresh check, so you can watch it happen.\n\n")
             except Exception: pass
+        if "totals" in request.query_params: return   # only the totals, no new run
         t_wait, said = time.time(), False
         while True:
             if await request.is_disconnected(): return   # a reader who left must not start a seven-minute run
@@ -531,9 +545,8 @@ async def verify_summaries(request):
         yield "\n" + out
         if not ok and SENTRY_READ_TOKEN:
             try:
-                tot = await sum_all()
-                yield ("\nEvery summary check run on this page in the last 30 days, read from Sentry now (span op aider.summary_result, environment " + SUM_ENV + "):\n" +
-                       "".join(f"  {SUM_NAME[l]:<12} " + ", ".join(f"{n} {k.replace('summary ', '')}" for k, n in sorted((tot.get(l) or {}).items())) + "\n" for l in SUM_LANES))
+                tot, best, n = await sum_all()
+                yield "\n" + sum_all_text(tot, best, n)
             except Exception as e:
                 yield f"\n(Could not read the earlier checks from Sentry: {e})\n"
         if not ok and LAST_SUM.exists():
