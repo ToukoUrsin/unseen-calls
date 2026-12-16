@@ -461,7 +461,7 @@ async def verify_summaries(request):
             try:
                 tot = await sum_all()
                 yield ("Every summary check run on this page so far (30 days), read from Sentry now (span op aider.summary_result, environment " + SUM_ENV + "):\n" +
-                       "".join(f"  {SUM_NAME[l]:<12} " + (", ".join(f"{n} {k}" for k, n in sorted((tot.get(l) or {}).items())) or "none yet") + "\n" for l in SUM_LANES) +
+                       "".join(f"  {SUM_NAME[l]:<12} " + (", ".join(f"{n} {k.replace('summary ', '')}" for k, n in sorted((tot.get(l) or {}).items())) or "none yet") + "\n" for l in SUM_LANES) +
                        "Now a fresh check, so you can watch it happen.\n\n")
             except Exception: pass
         t_wait, said = time.time(), False
@@ -520,7 +520,7 @@ async def verify_summaries(request):
             try:
                 tot = await sum_all()
                 yield ("\nEvery summary check run on this page in the last 30 days, read from Sentry now (span op aider.summary_result, environment " + SUM_ENV + "):\n" +
-                       "".join(f"  {SUM_NAME[l]:<12} " + ", ".join(f"{n} {k}" for k, n in sorted((tot.get(l) or {}).items())) + "\n" for l in SUM_LANES))
+                       "".join(f"  {SUM_NAME[l]:<12} " + ", ".join(f"{n} {k.replace('summary ', '')}" for k, n in sorted((tot.get(l) or {}).items())) + "\n" for l in SUM_LANES))
             except Exception as e:
                 yield f"\n(Could not read the earlier checks from Sentry: {e})\n"
         if not ok and LAST_SUM.exists():
