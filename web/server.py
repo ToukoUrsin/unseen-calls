@@ -366,6 +366,18 @@ async def sum_sentry(rid):
             "source": f"Sentry API, dataset spans, environment {SUM_ENV}: span op aider.summary_result (written by sentry_aider.py when aider keeps or drops a finished summary) and the gen_ai.chat spans of Sentry's LiteLLM integration inside aider",
             "read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
 
+async def sum_all():
+    """Every summary check run on this page (30 days), per lane, by outcome: read from Sentry now."""
+    out = {}
+    async with httpx.AsyncClient() as c:
+        for lane in SUM_LANES:
+            p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("per_page", "50"), ("sampling", "HIGHEST_ACCURACY"), ("environment", SUM_ENV),
+                 ("query", f"span.op:aider.summary_result gen_ai.conversation.id:summaries-{lane}-live-*"), ("field", "span.description"), ("field", "count()")]
+            r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+            if r.status_code != 200: raise RuntimeError("Sentry answered %d" % r.status_code)
+            out[lane] = {row.get("span.description"): int(row.get("count()") or 0) for row in r.json().get("data", [])}
+    return out
+
 async def sum_poll(rid):
     """After both chats end: read Sentry every 15 s until both lanes' spans are searchable and the numbers hold still (up to about 6 minutes)."""
     st = LIVE.get(rid)
@@ -445,6 +457,13 @@ SUM_KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)"
 LAST_SUM = Path(os.environ.get("LAST_SUM", "/data/last_summary_check.txt") if Path("/data").is_dir() else "/tmp/last_summary_check.txt")
 async def verify_summaries(request):
     async def gen():
+        if SENTRY_READ_TOKEN:
+            try:
+                tot = await sum_all()
+                yield ("Every summary check run on this page so far (30 days), read from Sentry now (span op aider.summary_result, environment " + SUM_ENV + "):\n" +
+                       "".join(f"  {SUM_NAME[l]:<12} " + (", ".join(f"{n} {k}" for k, n in sorted((tot.get(l) or {}).items())) or "none yet") + "\n" for l in SUM_LANES) +
+                       "Now a fresh check, so you can watch it happen.\n\n")
+            except Exception: pass
         t_wait, said = time.time(), False
         while True:
             code, r = begin(SUMMARIES)
@@ -497,10 +516,15 @@ async def verify_summaries(request):
             except OSError: pass
         if not ok: yield "\nNot a fair comparison this time: " + (f"{failed} model calls failed or came back empty on NVIDIA's free endpoint" if failed else "a lane made no summary call") + ", so read the numbers below with that in mind."
         yield "\n" + out
-        last = LAST_SUM if LAST_SUM.exists() else HERE / "static" / "data" / "last_summary_check.txt"
-        if not ok and last.exists():
-            yield ("\nThis run did not give a fair comparison (" + (f"{failed} model calls failed upstream" if failed else "a lane made no summary call") +
-                   "). The last check that finished cleanly, as it printed then:\n\n" + last.read_text())
+        if not ok and SENTRY_READ_TOKEN:
+            try:
+                tot = await sum_all()
+                yield ("\nEvery summary check run on this page in the last 30 days, read from Sentry now (span op aider.summary_result, environment " + SUM_ENV + "):\n" +
+                       "".join(f"  {SUM_NAME[l]:<12} " + ", ".join(f"{n} {k}" for k, n in sorted((tot.get(l) or {}).items())) + "\n" for l in SUM_LANES))
+            except Exception as e:
+                yield f"\n(Could not read the earlier checks from Sentry: {e})\n"
+        if not ok and LAST_SUM.exists():
+            yield "\nThe last check on this machine that finished cleanly, as it printed then:\n\n" + LAST_SUM.read_text()
     return StreamingResponse(gen(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 import verify
