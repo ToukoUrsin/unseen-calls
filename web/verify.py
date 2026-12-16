@@ -53,6 +53,7 @@ async def events(c, params, pages=10):
         cursor = m.group(1)
     return rows
 
+SO_NOTE = {"live-aider": " (one-task Run it live runs: the chat ends before most summaries come back, so few are decided)", "live-summaries": " (the live summary check, stock and fixed lanes together; /verify/summaries splits them)"}
 SUMMARY_ENVS = ["sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2", "sentry-aider-nemo-stock", "sentry-aider-nemo-keep", "sentry-aider-real-stock", "sentry-aider-real-keep"]
 
 F_SPAN = ["gen_ai.conversation.id", "aider.call_kind", "count()", "sum(gen_ai.usage.input_tokens)", "sum(gen_ai.usage.output_tokens)",
@@ -250,7 +251,7 @@ def text(v):
     L += ["#3700 RuntimeError ('cannot schedule new futures after shutdown') in Sentry, by environment: " + ", ".join(f"{e} {x['events']} events on {x['traces']} traces" for e, x in sorted(v["issue_3700_runtime_error"].items())), ""]
     so = v.get("summary_outcomes") or {}
     if so:
-        L += ["What aider did with each chat summary it paid for (span op aider.summary_result, written by sentry_aider.py when aider decides): " + "; ".join(f"{e}: " + ", ".join(f"{k} {n}" for k, n in sorted(d.items())) for e, d in sorted(so.items())), ""]
+        L += ["What aider did with each chat summary it paid for (span op aider.summary_result, written by sentry_aider.py when aider decides): " + "; ".join(f"{e}{SO_NOTE.get(e, '')}: " + ", ".join(f"{k} {n}" for k, n in sorted(d.items())) for e, d in sorted(so.items())), ""]
     ti = v.get("input_tokens_by_environment") or {}
     if ti:
         L += ["Input tokens sent to the model per environment (sum of gen_ai.usage.input_tokens on the gen_ai.chat spans, all calls): " + "; ".join(f"{e} {d['input_tokens']:,} in {d['calls']} calls" for e, d in sorted(ti.items())), ""]
