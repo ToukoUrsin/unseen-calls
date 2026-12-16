@@ -39,9 +39,9 @@ SUM_TASKS = os.environ.get("SUMMARY_TASKS", "scale-generator pig-latin book-stor
 SUM_LANES = ["aider", "aider-keep"]
 SUM_NAME = {"aider": "stock aider", "aider-keep": "aider + fix"}
 SUM_ENV = os.environ.get("SUMMARY_ENV", "live-summaries")
-SUM_TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "330"))
+SUM_TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "420"))
 SUM_DAILY_CAP = int(os.environ.get("SUMMARY_DAILY_CAP", "60"))
-SUM_MAX_TOKENS = int(os.environ.get("SUMMARY_MAX_TOKENS", "4000"))   # whole-file answers here are under 1,000 tokens; one test run had a 40k-token ramble
+SUM_MAX_TOKENS = int(os.environ.get("SUMMARY_MAX_TOKENS", "2500"))   # whole-file answers here are under 1,000 tokens; one test run had a 40k-token ramble
 
 _WARM = []
 class LocalOnly(BaseHTTPMiddleware):
@@ -308,6 +308,8 @@ async def inside(request):
     rid = request.path_params["rid"]
     if not re.fullmatch(r"live-[0-9a-f]{8}", rid): return JSONResponse({"error": "not a live run id"}, status_code=400)
     if not SENTRY_READ_TOKEN: return JSONResponse({"error": "not configured"}, status_code=503)
+    if rid in LIVE and LIVE[rid].get("task") == SUMMARIES:   # a summary check records to its own environment
+        return JSONResponse({"note": "this run is a summary check; its read-back from Sentry is at /api/summaries/" + rid, "summaries": "api/summaries/" + rid})
     j = await inside_data(rid)
     return JSONResponse(j, status_code=502 if "error" in j else 200)
 
@@ -453,7 +455,7 @@ async def verify_summaries(request):
         yield ((f"The summary check {rid} is already going (one live run at a time), so this follows it.\n" if r.get("joined") else f"Started the summary check {rid}.\n") +
                f"Stock aider 0.86.2 and aider + fix (sentry_aider.py --keep-summaries, fix/aider_summaries.py), side by side, each one chat of the same {len(SUM_TASKS)} tasks: {', '.join(SUM_TASKS)}.\n"
                "Per task: /add the file, the request, /test, /drop, as bench/session_sentry.sh types it. Model: NVIDIA's free Nemotron (reasoning off); aider has no metadata for it, so it keeps 1,024 tokens of history and summarizes the rest.\n"
-               "Each model call as it lands (from the tracing relay in front of the model). This takes about three to four minutes:\n")
+               "Each model call as it lands (from the tracing relay in front of the model). This takes about four to seven minutes:\n")
         i, t0 = 0, time.time()
         while time.time() - t0 < SUM_TIMEOUT + 240:
             s = LIVE.get(rid)

@@ -68,6 +68,7 @@ async def study():
                                                ("field", "sum(gen_ai.usage.input_tokens)"), ("field", "sum(gen_ai.usage.input_tokens.cached)"), ("field", "sum(gen_ai.usage.output_tokens)")]))
         T_lat = {g: asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in envs] + [("field", "aider.call_kind"), ("field", "count()"), ("field", "p50(span.duration)"), ("field", "p95(span.duration)"), ("field", "sum(span.duration)")]))
                  for g, envs in (("stock runs 3-4", ["sentry-aider-haiku-r3", "sentry-aider-haiku-r4"]), ("summaries kept, 2 runs", ["sentry-aider-haiku-keep", "sentry-aider-haiku-keep2"]))}
+        T_ss = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", 'span.op:gen_ai.invoke_agent span.description:"invoke_agent aider: chat summaries"'), ("field", "environment"), ("field", "count()")]))
         T_so = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:aider.summary_result"), ("field", "environment"), ("field", "span.description"), ("field", "count()")]))
         T_in = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in SUMMARY_ENVS] + [("field", "environment"), ("field", "count()"), ("field", "sum(gen_ai.usage.input_tokens)")]))
         T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
@@ -133,7 +134,11 @@ async def study():
                                     "aider_printed": so.get("aider_said_session_cost")}
         pr = await T_pr
         so = {}
-        for x in await T_so: so.setdefault(x["environment"], {})[x["span.description"]] = int(x["count()"])
+        for x in await T_so:
+            if re.search(r"-test|smoke", x["environment"]): continue   # setup checks of the live summary run and the sqlparse study, not results
+            so.setdefault(x["environment"], {})[x["span.description"]] = int(x["count()"])
+        for x in await T_ss:
+            if x["environment"] in so: so[x["environment"]]["summaries started"] = int(x["count()"])
         out["summary_outcomes"] = so
         out["input_tokens_by_environment"] = {x["environment"]: {"calls": int(x["count()"]), "input_tokens": int(x["sum(gen_ai.usage.input_tokens)"] or 0)} for x in await T_in}
         out["model_time"] = {g: {x["aider.call_kind"]: {"calls": int(x["count()"]), "p50_s": round(x["p50(span.duration)"] / 1000, 1), "p95_s": round(x["p95(span.duration)"] / 1000, 1), "total_s": round(x["sum(span.duration)"] / 1000)} for x in await t if x.get("aider.call_kind")} for g, t in T_lat.items()}
