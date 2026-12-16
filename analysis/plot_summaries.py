@@ -28,7 +28,7 @@ ax.text(N + 0.25, keep[-1], "summaries kept\n(fix/aider_summaries.py)", color=c2
 ax.set_xlim(0.5, N + 3.6); ax.set_ylim(0, max(stock) * 1.12)
 ax.set_xticks(x)
 ax.set_xlabel("answer call in the chat", fontsize=12)
-ax.set_ylabel(f"input tokens, thousands (median of {n1} chats)", fontsize=12)
+ax.set_ylabel(f"input tokens, thousands\n(median of the {n1} chats that got that far)", fontsize=12)
 ax.set_title("What each answer sends to Haiku, from Sentry's spans", fontsize=15, loc="left", pad=12)
 for s in ("top", "right"): ax.spines[s].set_visible(False)
 ax.grid(axis="y", color="#e5e5e5"); ax.set_axisbelow(True)
