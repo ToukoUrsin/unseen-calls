@@ -45,8 +45,23 @@ async def pick_run_model(rid):
             if r.status_code != 200: _to_fallback(body, info, f"HTTP {r.status_code}")
         except Exception:
             _to_fallback(body, info, "no answer")
+    if FALLBACK_MODEL and current_model() == FALLBACK_MODEL:   # the primary is down: make sure the fallback answers before a run waits on it
+        body = {"model": FALLBACK_MODEL, "messages": [{"role": "user", "content": "Reply with: ok"}], "max_tokens": 5}
+        try:
+            r = await asyncio.wait_for(client.post(UP + "/chat/completions", json=body,
+                                                   headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"}), PRIMARY_WAIT)
+            ok = r.status_code == 200
+        except Exception:
+            ok = False
+        if not ok:
+            _reset_primary()   # next run probes the primary again
+            RUN_MODEL[rid] = None
+            return None
     RUN_MODEL[rid] = current_model()
     return RUN_MODEL[rid]
+def _reset_primary():
+    global PRIMARY_DOWN_UNTIL
+    PRIMARY_DOWN_UNTIL = 0
 def current_model():
     return FALLBACK_MODEL if (FALLBACK_MODEL and FORCE_MODEL and time.time() < PRIMARY_DOWN_UNTIL) else FORCE_MODEL
 def _primary(body):

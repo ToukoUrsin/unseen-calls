@@ -187,6 +187,9 @@ async def live_run(rid, task):
     for lane in lanes: relay.LISTENERS[(lane, rid)] = q
     try:
         m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
+        if m is None:   # neither free model answered a one-word probe: say so now instead of letting aider wait minutes on a dead endpoint
+            q.put_nowait(dict(type="unavailable", t=time.time(), message="NVIDIA's free model endpoint is not answering right now (both free Nemotron models were asked for one word just now, and neither answered), so nothing ran. Try again in a few minutes. Meanwhile /verify reads every recorded number from Sentry, and /verify/summaries opens with the totals of every summary check run so far."))
+            return
         STATE["last_run_model"] = m or MODEL
         q.put_nowait(dict(type="start", task=task, lanes=lanes, t=time.time(), model=m or MODEL, **({"tasks": SUM_TASKS, "environment": SUM_ENV} if task == SUMMARIES else {})))
         jobs = [run_sum_lane(rid, lane) if task == SUMMARIES else run_lane(rid, lane, task) for lane in lanes]
@@ -485,6 +488,7 @@ async def verify_summaries(request):
             while i < len(s["events"]):
                 ev = s["events"][i]; i += 1
                 if ev.get("type") == "start" and ev.get("model"): yield f"  (model: {ev['model']})\n"
+                elif ev.get("type") == "unavailable": yield "\n" + ev["message"] + "\n"; return
                 elif ev.get("type") == "chat" and (ev.get("status") not in (None, 200) or not ev.get("in_tok")):
                     yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} model call failed" + (f" (HTTP {ev.get('status')})" if ev.get("status") not in (None, 200) else " (empty answer)") + " from NVIDIA's free endpoint; aider retries\n"
                 elif ev.get("type") == "chat":

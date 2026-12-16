@@ -332,6 +332,7 @@ async def live(begin, LIVE, inside, task):
             if ev.get("type") == "chat":
                 yield f"  {ev.get('harness'):<6} {KIND.get(ev.get('kind'), ev.get('kind')):<36} {int(ev.get('in_tok') or 0):>8,} tokens in\n"
             elif ev.get("type") == "end": ends[ev.get("harness")] = ev
+            elif ev.get("type") == "unavailable": yield "\n" + ev["message"] + "\n"; return
             elif ev.get("type") == "done": t0 = 0
         if t0 == 0: break
         await asyncio.sleep(1)
