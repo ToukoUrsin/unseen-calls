@@ -110,7 +110,7 @@ async def live_run(rid, task):
         for lane, x in zip(LANES, await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)):
             if isinstance(x, BaseException): print("lane crashed", lane, repr(x), flush=True); q.put_nowait(dict(type="end", harness=lane, run=rid, error=repr(x)[:200], in_tok=0, out_tok=0))
     finally:
-        q.put_nowait(dict(type="done", t=time.time()))
+        q.put_nowait(dict(type="done", t=time.time())); STATE["last_done"] = time.time()
         for lane in LANES: relay.LISTENERS.pop((lane, rid), None)
         relay.RUN_MODEL.pop(rid, None)
         STATE["active"] = None
@@ -262,9 +262,10 @@ async def trace_page(request):
     """The same spans as /api/trace, as a plain HTML table: readable without JavaScript or a Sentry login."""
     tid = request.path_params["tid"]; code, j = await get_trace(tid)
     first = TRACE_FIRST_ASKED.setdefault(tid, time.time()) if code == 404 else None
-    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid) and time.time() - first < 600:   # a valid id Sentry has not indexed yet (a run that just ended)
+    fresh = STATE.get("active") or time.time() - STATE.get("last_done", 0) < 900   # only right after a live run can an unknown id still be on its way into Sentry
+    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid) and fresh and time.time() - first < 600:   # a valid id Sentry has not indexed yet (a run that just ended)
         return HTMLResponse("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=20><title>Not in Sentry yet</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace yet</h1><p>A run that just ended can take a few minutes to become searchable in Sentry. This page reloads every 20 seconds.</p><p><a href='../'>Home page</a> · <a href='../verify'>/verify</a></p>", status_code=404)
-    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid): return HTMLResponse("<!doctype html><meta charset=utf-8><title>No such trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace</h1><p>It has been asked for over ten minutes and Sentry still has nothing under this id, so it is not a trace of this project. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
+    if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid): return HTMLResponse("<!doctype html><meta charset=utf-8><title>No such trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace</h1><p>Sentry has nothing under this id, and no live run on this page has just ended, so it is not a trace of this project. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     if code == 404: return HTMLResponse("<!doctype html><meta charset=utf-8><title>Not a trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Not a trace id</h1><p>Sentry trace ids are 32 hex characters. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     rows, hid, tin, hin, hz, cost, hcost = [], 0, 0, 0, 0, 0.0, 0.0
     for s in j.get("spans") or []:

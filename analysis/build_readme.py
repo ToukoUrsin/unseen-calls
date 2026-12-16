@@ -163,7 +163,7 @@ All runs are real. The Sentry-traced Haiku chats are stock aider 0.86.2 run in p
 
 ## Limits
 
-Two models, Python only, mostly one run per lane per task, twelve Haiku chats. The fix is tested on aider 0.86.2 and this Haiku setup only. In the proxy runs, hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern; `sentry_aider.py` labels them by the aider function that made the call instead. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
+Python only, scripted Exercism task lists, eight tasks per chat. The Haiku study ran the same twelve chats several times (two stock runs beside the summary fix, earlier stock and /clear runs); the summary fix is also tested on a second model (Nemotron, six chats per arm). Everything is aider 0.86.2. In the proxy runs, hidden calls are found by matching prompts, so a harness that changes its summary prompt needs a new pattern; `sentry_aider.py` labels them by the aider function that made the call instead. Run times are dominated by the free endpoint's rate limits, so they say little about the harnesses.
 
 Built by Touko Ursin with AI agents (Claude) doing most of the coding. MIT license.
 """)
