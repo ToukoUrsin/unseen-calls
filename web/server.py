@@ -330,7 +330,8 @@ async def inside_data(rid):
             re_ = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=pe, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
         if re_.status_code == 200: errors = [{"title": e.get("title"), "count": e.get("count()")} for e in re_.json().get("data", [])]
     return {"run": rid, "pending": not kinds, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
-            "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"}
+            "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider",
+            "note": "input_tokens can be lower than the relay's count for the same run: the summary calls aider makes at quit, when it hits aider issue #3700 (the RuntimeError in errors), reach Sentry without token counts"}
 
 # ---- the summary check, read back from Sentry --------------------------------------------------------------------------
 SUM_CACHE = {}   # run id -> (time, data) for runs this machine no longer holds
