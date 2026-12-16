@@ -290,7 +290,7 @@ def text(v):
         if q: L += [f"  aider's author on #2468 ({q['date']}, {q['url']}): \"{q['text']}\""]
         L.append("")
     a = v["aider_popularity_now"]
-    L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')}); PyPI downloads last month: {a.get('pypi_downloads_last_month')} ({a.get('pypi_source')}).", "",
+    L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')})" + (f"; PyPI downloads last month: {a['pypi_downloads_last_month']:,} ({a.get('pypi_source')})" if a.get('pypi_downloads_last_month') else "") + ".", "",
           f"Run one yourself now and get both token totals for it (what aider printed, what was sent; tokens, as the live model is free):  curl -sN {SITE}/verify/live", ""]
     return "\n".join(L) + "\n"
 
