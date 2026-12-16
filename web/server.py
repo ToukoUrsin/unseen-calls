@@ -309,7 +309,7 @@ async def inside(request):
     if not re.fullmatch(r"live-[0-9a-f]{8}", rid): return JSONResponse({"error": "not a live run id"}, status_code=400)
     if not SENTRY_READ_TOKEN: return JSONResponse({"error": "not configured"}, status_code=503)
     if rid in LIVE and LIVE[rid].get("task") == SUMMARIES:   # a summary check records to its own environment
-        return JSONResponse({"note": "this run is a summary check; its read-back from Sentry is at /api/summaries/" + rid, "summaries": "api/summaries/" + rid})
+        return await summaries_api(request)   # a summary check records to its own environment: answer with its read-back
     j = await inside_data(rid)
     return JSONResponse(j, status_code=502 if "error" in j else 200)
 
@@ -429,7 +429,7 @@ def sum_text(rid, sen, rel):
                  (f" ({round(100 * b['input_tokens'] / a['input_tokens'])}% of stock)" if a["input_tokens"] else "") + ".")
         L.append("Traces (the spans as Sentry stored them, no login):")
         for lane in SUM_LANES: L.append(f"  {lanes[lane]['name']:<12} {lanes[lane]['trace_url'] or '(no trace id yet)'}")
-        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py.")
+        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py. Three tasks are a short chat: the saving grows with every task the history has to carry, so expect well under half here (the 8-task chats of the post saved about half), and test results on this free model swing from run to run.")
     else:
         L.append("Sentry had not made both chats searchable yet (" + ((sen or {}).get("error") or (sen or {}).get("note") or "no answer") + ").")
         for lane in SUM_LANES:
