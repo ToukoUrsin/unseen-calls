@@ -250,7 +250,7 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
     const traced = res.in_tok || run.calls.reduce((s, c) => s + c.inp, 0);
     let h = "";
     if (said) h += "<div><span>Agent told you</span><b>" + kfmt(said) + "</b></div>";   // only when the agent's own count is in its saved output
-    h += "<div><span>Trace shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
+    h += "<div><span>Relay's trace (in Sentry) shows</span><b class=\"" + (said && traced > said * 1.15 ? "gap" : "") + "\">" + kfmt(traced) + "</b></div>";
     const ok = res.passed;
     h += "<div><span>Test cases passed</span><b class=\"" + (ok === false ? "fail" : "") + "\">" + tests + (res.timeout ? ", timed out" : res.exit_code && ok ? ", exit " + res.exit_code : "") + "</b></div>";
     if (res.trace_id) h += "<div><span>Relay's trace in Sentry (searchable a few minutes after the run)</span><b><a class=\"spans\" data-tid=\"" + esc(res.trace_id) + "\" data-lane=\"" + esc(name) + "\" href=\"trace/" + esc(res.trace_id) + "\">spans</a></b></div>";

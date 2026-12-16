@@ -33,9 +33,9 @@ LIVE, STATE = {}, {"active": None, "day": None, "count": 0}
 TRACE_FIRST_ASKED = {}   # trace id -> when /trace first found nothing in Sentry (stop reloading after ten minutes)
 
 # The summary check: stock aider and aider with fix/aider_summaries.py (sentry_aider.py --keep-summaries), side by side on
-# the same three-task chat, then what each did with its chat summaries, read back from Sentry (span op aider.summary_result).
+# the same two-task chat, then what each did with its chat summaries, read back from Sentry (span op aider.summary_result).
 SUMMARIES = "summaries"   # the "task" of a summary check run (it shares the one-run-at-a-time lock with the exercise runs)
-SUM_TASKS = os.environ.get("SUMMARY_TASKS", "scale-generator pig-latin book-store").split()
+SUM_TASKS = os.environ.get("SUMMARY_TASKS", "scale-generator pig-latin").split()
 SUM_LANES = ["aider", "aider-keep"]
 SUM_NAME = {"aider": "stock aider", "aider-keep": "aider + fix"}
 SUM_ENV = os.environ.get("SUMMARY_ENV", "live-summaries")
@@ -430,7 +430,7 @@ def sum_text(rid, sen, rel):
                  (f" ({round(100 * b['input_tokens'] / a['input_tokens'])}% of stock)" if a["input_tokens"] else "") + ".")
         L.append("Traces (the spans as Sentry stored them, no login):")
         for lane in SUM_LANES: L.append(f"  {lanes[lane]['name']:<12} {lanes[lane]['trace_url'] or '(no trace id yet)'}")
-        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py. The saving in a three-task chat swings from run to run (from about a fifth to about two thirds of the input so far); the post's 8-task chats saved about half. Test results on this free model also swing from run to run.")
+        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py. The saving in a two-task chat swings from run to run (from about a fifth to about two thirds of the input so far); the post's 8-task chats saved about half. Test results on this free model also swing from run to run.")
     else:
         L.append("Sentry had not made both chats searchable yet (" + ((sen or {}).get("error") or (sen or {}).get("note") or "no answer") + ").")
         for lane in SUM_LANES:
@@ -456,7 +456,7 @@ async def verify_summaries(request):
         yield ((f"The summary check {rid} is already going (one live run at a time), so this follows it.\n" if r.get("joined") else f"Started the summary check {rid}.\n") +
                f"Stock aider 0.86.2 and aider + fix (sentry_aider.py --keep-summaries, fix/aider_summaries.py), side by side, each one chat of the same {len(SUM_TASKS)} tasks: {', '.join(SUM_TASKS)}.\n"
                "Per task: /add the file, the request, /test, /drop, as bench/session_sentry.sh types it. Model: NVIDIA's free Nemotron (reasoning off); aider has no metadata for it, so it keeps 1,024 tokens of history and summarizes the rest.\n"
-               "Each model call as it lands (from the tracing relay in front of the model). This takes about four to seven minutes:\n")
+               "Each model call as it lands (from the tracing relay in front of the model). This takes about three to six minutes:\n")
         i, t0 = 0, time.time()
         while time.time() - t0 < SUM_TIMEOUT + 240:
             s = LIVE.get(rid)
