@@ -430,7 +430,7 @@ def sum_text(rid, sen, rel):
                  (f" ({round(100 * b['input_tokens'] / a['input_tokens'])}% of stock)" if a["input_tokens"] else "") + ".")
         L.append("Traces (the spans as Sentry stored them, no login):")
         for lane in SUM_LANES: L.append(f"  {lanes[lane]['name']:<12} {lanes[lane]['trace_url'] or '(no trace id yet)'}")
-        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py. Three tasks are a short chat: the saving grows with every task the history has to carry, so expect well under half here (the 8-task chats of the post saved about half), and test results on this free model swing from run to run.")
+        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py. The saving in a three-task chat swings from run to run (from about a fifth to about two thirds of the input so far); the post's 8-task chats saved about half. Test results on this free model also swing from run to run.")
     else:
         L.append("Sentry had not made both chats searchable yet (" + ((sen or {}).get("error") or (sen or {}).get("note") or "no answer") + ").")
         for lane in SUM_LANES:
