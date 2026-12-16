@@ -452,7 +452,7 @@ async def summaries_api(request):
     j = hit[1]
     return JSONResponse({"run": rid, "chats_done": True, "sentry": dict(j, pending=not j["found"], complete=j["found"], note=None if j["found"] else "no summary spans for this run in Sentry (yet): a run cut off by a server restart leaves none")}, status_code=200 if j["found"] else 202)
 
-def sum_text(rid, sen, rel):
+def sum_text(rid, sen, rel, fair=True):
     """The result block of /verify/summaries."""
     L = []
     lanes = (sen or {}).get("lanes") or {}
@@ -465,7 +465,7 @@ def sum_text(rid, sen, rel):
                      f"{o.get('summary thrown away', 0)} thrown away, {o.get('summary used', 0)} used, {o.get('summary failed', 0)} failed" + (f"; {st_ - n} still being written when the chat ended" if st_ > n else ""))
         a, b = lanes["aider"], lanes["aider-keep"]
         L.append(f"Input tokens, every model call of each chat (Sentry, gen_ai.chat spans): stock aider {a['input_tokens']:,} in {a['calls']} calls; aider + fix {b['input_tokens']:,} in {b['calls']} calls" +
-                 (f" ({round(100 * b['input_tokens'] / a['input_tokens'])}% of stock)" if a["input_tokens"] else "") + ".")
+                 (f" ({round(100 * b['input_tokens'] / a['input_tokens'])}% of stock)" if a["input_tokens"] and fair else "") + ".")
         L.append("Traces (the spans as Sentry stored them, no login):")
         for lane in SUM_LANES: L.append(f"  {lanes[lane]['name']:<12} {lanes[lane]['trace_url'] or '(no trace id yet)'}")
         L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py. The saving in a two-task chat swings from run to run (from about a fifth to about two thirds of the input so far); the post's 8-task chats saved about half. Test results on this free model also swing from run to run.")
@@ -535,13 +535,14 @@ async def verify_summaries(request):
             if not sen.get("pending", True) or not SENTRY_READ_TOKEN: break
             await asyncio.sleep(5)
             if int(time.time() - t1) % 30 < 5: yield f"  ... {int(time.time() - t1)} s: {sen.get('note') or 'reading'}\n"
-        out = sum_text(rid, s.get("sentry"), rel)
         failed = sum(1 for e in s["events"] if e.get("type") == "chat" and (e.get("status") not in (None, 200) or not e.get("in_tok")))
-        ok = not failed and all(rel[l]["summary_calls"] for l in SUM_LANES)
+        timed_out = any(e.get("type") == "end" and e.get("exit_code") == 124 for e in s["events"])
+        ok = not failed and not timed_out and all(rel[l]["summary_calls"] for l in SUM_LANES)
+        out = sum_text(rid, s.get("sentry"), rel, fair=ok)
         if ok:
             try: LAST_SUM.write_text(f"(check {rid}, finished {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())})\n" + out)
             except OSError: pass
-        if not ok: yield "\nNot a fair comparison this time: " + (f"{failed} model calls failed or came back empty on NVIDIA's free endpoint" if failed else "a lane made no summary call") + ", so read the numbers below with that in mind."
+        if not ok: yield "\nNot a fair comparison this time: " + (f"{failed} model calls failed or came back empty on NVIDIA's free endpoint" if failed else "a lane was stopped at the time limit" if timed_out else "a lane made no summary call") + ", so read the numbers below with that in mind."
         yield "\n" + out
         if not ok and SENTRY_READ_TOKEN:
             try:
@@ -577,7 +578,7 @@ async def trace_page(request):
     first = TRACE_FIRST_ASKED.setdefault(tid, time.time()) if code == 404 else None
     fresh = STATE.get("active") or time.time() - STATE.get("last_done", 0) < 900   # only right after a live run can an unknown id still be on its way into Sentry
     if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid) and fresh and time.time() - first < 600:   # a valid id Sentry has not indexed yet (a run that just ended)
-        return HTMLResponse("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=20><title>Not in Sentry yet</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace yet</h1><p>A run that just ended can take a few minutes to become searchable in Sentry. This page reloads every 20 seconds.</p><p><a href='../'>Home page</a> · <a href='../verify'>/verify</a></p>", status_code=404)
+        return HTMLResponse("<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=20><title>Not in Sentry yet</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans for this trace yet</h1><p>A run that just ended can take a few minutes to become searchable in Sentry. This page reloads every 20 seconds.</p><p><a href='../'>Home page</a> · <a href='../verify'>/verify</a></p>", status_code=202)
     if code == 404 and re.fullmatch(r"[0-9a-f]{32}", tid): return HTMLResponse("<!doctype html><meta charset=utf-8><title>No such trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Sentry has no spans under this id yet</h1><p>A run that just ended can take a few minutes to become searchable in Sentry: reload in a minute. If it still shows nothing after ten minutes, it is not a trace of this project. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     if code == 404: return HTMLResponse("<!doctype html><meta charset=utf-8><title>Not a trace</title><body style='font:16px system-ui;max-width:40em;margin:3em auto'><h1>Not a trace id</h1><p>Sentry trace ids are 32 hex characters. Open a trace from <a href='../'>the home page</a> or <a href='../verify'>/verify</a>.</p>", status_code=404)
     rows, hid, tin, hin, hz, cost, hcost = [], 0, 0, 0, 0, 0.0, 0.0
