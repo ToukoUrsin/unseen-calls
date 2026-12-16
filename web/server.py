@@ -466,8 +466,8 @@ async def verify_summaries(request):
             while i < len(s["events"]):
                 ev = s["events"][i]; i += 1
                 if ev.get("type") == "start" and ev.get("model"): yield f"  (model: {ev['model']})\n"
-                elif ev.get("type") == "chat" and ev.get("status") not in (None, 200):
-                    yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} model call failed: HTTP {ev.get('status')} from NVIDIA's free endpoint (aider retries)\n"
+                elif ev.get("type") == "chat" and (ev.get("status") not in (None, 200) or not ev.get("in_tok")):
+                    yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} model call failed" + (f" (HTTP {ev.get('status')})" if ev.get("status") not in (None, 200) else " (empty answer)") + " from NVIDIA's free endpoint; aider retries\n"
                 elif ev.get("type") == "chat":
                     yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} {SUM_KIND.get(ev.get('kind'), ev.get('kind')):<34} {int(ev.get('in_tok') or 0):>8,} tokens in\n"
                 elif ev.get("type") == "end":
@@ -490,11 +490,12 @@ async def verify_summaries(request):
             await asyncio.sleep(5)
             if int(time.time() - t1) % 30 < 5: yield f"  ... {int(time.time() - t1)} s: {sen.get('note') or 'reading'}\n"
         out = sum_text(rid, s.get("sentry"), rel)
-        failed = sum(1 for e in s["events"] if e.get("type") == "chat" and e.get("status") not in (None, 200))
+        failed = sum(1 for e in s["events"] if e.get("type") == "chat" and (e.get("status") not in (None, 200) or not e.get("in_tok")))
         ok = not failed and all(rel[l]["summary_calls"] for l in SUM_LANES)
         if ok:
             try: LAST_SUM.write_text(f"(check {rid}, finished {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())})\n" + out)
             except OSError: pass
+        if not ok: yield "\nNot a fair comparison this time: " + (f"{failed} model calls failed or came back empty on NVIDIA's free endpoint" if failed else "a lane made no summary call") + ", so read the numbers below with that in mind."
         yield "\n" + out
         last = LAST_SUM if LAST_SUM.exists() else HERE / "static" / "data" / "last_summary_check.txt"
         if not ok and last.exists():
