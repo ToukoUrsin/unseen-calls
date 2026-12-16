@@ -438,7 +438,7 @@ def sum_text(rid, sen, rel):
         for lane in SUM_LANES:
             x = lanes[lane]; o = x["summary_results"]; n = sum(o.values())
             st_ = max(x["summaries_started"], n)
-            L.append(f"  {x['name']:<12} {st_} {'summary' if st_ == 1 else 'summaries'} paid for ({x['summary_calls']} model calls, {x['summary_input_tokens']:,} tokens in): "
+            L.append(f"  {x['name']:<12} {st_} {'summary' if st_ == 1 else 'summaries'} started ({x['summary_calls']} model {'call' if x['summary_calls'] == 1 else 'calls'} answered, {x['summary_input_tokens']:,} tokens in): "
                      f"{o.get('summary thrown away', 0)} thrown away, {o.get('summary used', 0)} used, {o.get('summary failed', 0)} failed" + (f"; {st_ - n} still being written when the chat ended" if st_ > n else ""))
         a, b = lanes["aider"], lanes["aider-keep"]
         L.append(f"Input tokens, every model call of each chat (Sentry, gen_ai.chat spans): stock aider {a['input_tokens']:,} in {a['calls']} calls; aider + fix {b['input_tokens']:,} in {b['calls']} calls" +
@@ -479,7 +479,7 @@ async def verify_summaries(request):
         yield ((f"The summary check {rid} is already going (one live run at a time), so this follows it.\n" if r.get("joined") else f"Started the summary check {rid}.\n") +
                f"Stock aider 0.86.2 and aider + fix (sentry_aider.py --keep-summaries, fix/aider_summaries.py), side by side, each one chat of the same {len(SUM_TASKS)} tasks: {', '.join(SUM_TASKS)}.\n"
                "Per task: /add the file, the request, /test, /drop, as bench/session_sentry.sh types it. Model: NVIDIA's free Nemotron (reasoning off); aider has no metadata for it, so it keeps 1,024 tokens of history and summarizes the rest.\n"
-               "Each model call as it lands (from the tracing relay in front of the model). This takes about three to six minutes:\n")
+               "Each model call as it lands (from the tracing relay in front of the model). This takes three to eight minutes, depending on how busy NVIDIA's free endpoint is:\n")
         i, t0 = 0, time.time()
         while time.time() - t0 < SUM_TIMEOUT + 240:
             s = LIVE.get(rid)
