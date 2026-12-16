@@ -9,6 +9,7 @@ RUN git clone -q https://github.com/Aider-AI/polyglot-benchmark /tmp/pg && cd /t
     for t in beer-song book-store bottle-song dominoes list-ops pig-latin react robot-name scale-generator zebra-puzzle; do cp -r python/exercises/practice/$t /app/exercises/; done && rm -rf /tmp/pg
 WORKDIR /app
 COPY relay/relay.py relay/toolerr.py bench/bare.py web/server.py web/verify.py sentry_aider.py ./
+COPY fix/aider_summaries.py ./fix/
 COPY web/static ./static
 COPY docs/img ./static/img
 ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_TIMEOUT=480 SENTRY_ENV=live PORT=8080 FALLBACK_MODEL=nvidia/nemotron-3-ultra-550b-a55b PRIMARY_WAIT=30 AIDER_PY=/opt/uv-tools/aider-chat/bin/python NO_THINK=1 AIDER_MODEL_NAME=nemotron-3.5-lightning

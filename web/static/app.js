@@ -3,6 +3,7 @@ const LANE = {
   "bare": ["Bare model", "no agent, the exercise sent straight to the model"],
   "aider": ["aider", "as installed"],
   "aider-fix": ["aider, two settings", "context size set, URL fetch off"],
+  "aider-keep": ["aider + fix", "--keep-summaries"],
   "opencode": ["opencode", "as installed"],
   "goose": ["goose", "as installed"],
 };
@@ -38,10 +39,11 @@ async function boot() {
   window.addEventListener("popstate", () => { const t = new URLSearchParams(location.search).get("task"); if (!t || t === cur || ![...s.options].some(o => o.value === t)) return; cur = t; s.value = t; sel = null; if (LV && LV.done) LV = null; draw(true); liveButton(); });
   let rt; addEventListener("resize", () => { clearTimeout(rt); rt = setTimeout(() => draw(false), 120); });
   $("go").addEventListener("click", goLive);
+  if ($("sgo")) $("sgo").addEventListener("click", sumGo);
   $("go-msg").addEventListener("click", e => { const a = e.target.closest("a.pick"); if (!a) return; e.preventDefault(); s.value = a.dataset.t; s.dispatchEvent(new Event("change")); $("go").focus(); });
   draw(true); summary(); liveButton();
-  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; REC_MODEL = h.recorded_model || ""; liveButton(); } if (h.active && h.task && !LV) attach(h.active, h.task, sessionStorage.getItem("liveRun") === h.active ? "Back on your live run." : "A live run on " + h.task.replace(/-/g, " ") + " is going (one runs at a time), so you are watching it."); }).catch(() => {});
-  document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
+  fetch("healthz").then(x => x.json()).then(h => { if (h.model) { LIVE_MODEL = h.model; REC_MODEL = h.recorded_model || ""; liveButton(); } if (h.active && h.task === "summaries") { if (!SV) sumAttach(h.active, sessionStorage.getItem("liveRun") === h.active ? "Back on your summary check." : "A summary check is going (one live run at a time), so you are watching it."); } else if (h.active && h.task && !LV) attach(h.active, h.task, sessionStorage.getItem("liveRun") === h.active ? "Back on your live run." : "A live run on " + h.task.replace(/-/g, " ") + " is going (one runs at a time), so you are watching it."); }).catch(() => {});
+  document.addEventListener("click", e => { const a = e.target.closest && e.target.closest("a.spans"); if (!a || a.closest("#ssheet")) return; e.preventDefault(); spans(a.dataset.tid, a.dataset.lane); });
   fetch("data/numbers.json").then(x => x.ok ? x.json() : null).then(n => {
     const g = {}; for (const r of (n && n.runs) || []) if (r.task.endsWith("go-counting") && (r.rep || 1) === 1) g[r.harness] = r;
     if (!g.aider || !g.bare) return; const p = $("head");
@@ -65,6 +67,7 @@ const fmtN = v => Math.round(v).toLocaleString("en-US");
 setInterval(() => {   // while idle, show when another visitor's live run is going, so the button never looks dead
   if (LV && !LV.done) return;
   fetch("healthz").then(x => x.json()).then(h => {
+    if (h.active && h.task === "summaries") { if (!SV || (SV.done && SV.rid !== h.active)) sumAttach(h.active, "A summary check is going (one live run at a time), so you are watching it."); return; }
     const m = $("go-msg"); if (!m || !h.active || !h.task || (LV && LV.rid === h.active)) return;
     m.innerHTML = "A live run on " + esc(h.task.replace(/-/g, " ")) + " is going right now (one runs at a time). <a href=\"#\" id=\"watch\">Watch it</a>.";
     const w = $("watch"); if (w) w.onclick = e => { e.preventDefault(); attach(h.active, h.task, "You are watching another visitor's live run on " + h.task.replace(/-/g, " ") + "."); };
@@ -118,6 +121,7 @@ async function goLive() {
   catch (e) { m.textContent = "Could not reach the server. Try again."; $("go").disabled = false; return; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok && !(r.status === 409 && j.run)) { m.textContent = j.error || "Could not start a run."; $("go").disabled = false; return; }
+  if (j.task === "summaries") { m.textContent = "The summary check is going right now (one live run at a time); it is shown in the first section. Try again when it ends."; $("go").disabled = false; sumAttach(j.run, "A summary check is going, so you are watching it."); return; }
   if (!j.joined) sessionStorage.setItem("liveRun", j.run);
   attach(j.run, j.task || cur, j.joined ? (j.task && j.task !== cur ? "A live run on " + j.task.replace(/-/g, " ") + " is going, so you are watching it (one live run goes at a time). Pick " + cur.replace(/-/g, " ") + " again when it ends." : "A run on this exercise is already going, so you are watching it. One live run goes at a time.") : "");
 }
@@ -170,7 +174,7 @@ function draw(animate) {
   const lanes = D.lanes.filter(l => runs[l]);
   if (!lanes.length) { $("sheet").innerHTML = '<p class="loading">No recorded run for this exercise. Run it live above.</p>'; $("notes").innerHTML = ""; $("detail").hidden = true; return; }
   renderSheet($("sheet"), $("notes"), runs, lanes, {animate, src: "rec"});
-  if (sel && sel.src === "rec") detail(); else if (!sel) $("detail").hidden = true;
+  if (sel && sel.src === "rec") detail(); else if (!sel || sel.src === "sum") $("detail").hidden = true;
 }
 
 function renderSheet(sheet, notesEl, runs, lanes, opts) {
@@ -272,8 +276,8 @@ function renderSheet(sheet, notesEl, runs, lanes, opts) {
 function niceStep(r) { const p = Math.pow(10, Math.floor(Math.log10(r))); for (const m of [1, 2, 5, 10]) if (m * p >= r) return m * p; return 10 * p; }
 
 function detail() {
-  const src = sel.src === "live" ? LV.runs : D.runs[cur];
-  const run = src[sel.l], c = run && run.calls[sel.i], box = $("detail");
+  const src = sel.src === "sum" ? SV.runs : sel.src === "live" ? LV.runs : D.runs[cur];
+  const run = src[sel.l], c = run && run.calls[sel.i], box = sel.src === "sum" ? $("sdetail") : $("detail");
   if (!c) { box.hidden = true; return; }
   const [name] = LANE[sel.l] || [sel.l];
   box.hidden = false;
@@ -366,4 +370,83 @@ function summary() {
   if (NUM.note) h += '<p class="sum-note">' + esc(NUM.note) + "</p>";
   box.innerHTML = h;
 }
+// ---- the summary check: stock aider and aider + fix on the same chat, live, then Sentry's record of each summary ----
+let SV = null;
+const SUM_MIN = 4;
+async function sumGo() {
+  if (SV && !SV.done) return;
+  const b = $("sgo"), m = $("sgo-msg");
+  b.disabled = true; m.textContent = "Starting…";
+  let r;
+  try { r = await fetch("api/live", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({mode: "summaries"})}); }
+  catch (e) { m.textContent = "Could not reach the server. Try again."; b.disabled = false; return; }
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 409 && j.run && j.task !== "summaries") { m.textContent = "Another visitor's live run on " + (j.task || "").replace(/-/g, " ") + " is going (one live run at a time, usually under two minutes). Try again when it ends."; b.disabled = false; return; }
+  if (!r.ok && !(r.status === 409 && j.run)) { m.textContent = j.error || "Could not start the check."; b.disabled = false; return; }
+  if (!j.joined) sessionStorage.setItem("liveRun", j.run);
+  sumAttach(j.run, j.joined ? "A summary check is already going, so you are watching it." : "");
+}
+
+function sumAttach(rid, note) {
+  if (SV && SV.rid === rid) return;
+  if (SV && SV.es) { SV.es.close(); clearInterval(SV.timer); }
+  SV = {rid, note, runs: {}, lanes: ["aider", "aider-keep"], done: false, started: performance.now(), tstart: null, t0: null, tasks: []};
+  for (const l of SV.lanes) SV.runs[l] = {calls: [], tools: [], result: {}, status: "starting"};
+  $("ssheet").hidden = false; $("sres").hidden = true; $("sgo").disabled = true;
+  const es = SV.es = new EventSource("api/live/" + rid), me = SV;
+  SV.timer = setInterval(sumDraw, 500);
+  es.onmessage = e => {
+    if (SV !== me) return;
+    const ev = JSON.parse(e.data), run = SV.runs[ev.harness];
+    if (ev.type === "start") { SV.t0 = SV.tstart = ev.t; SV.model = ev.model; SV.tasks = ev.tasks || []; for (const l of SV.lanes) SV.runs[l].status = "running"; }
+    else if (ev.type === "chat" && run) {
+      if (SV.t0 == null) SV.t0 = ev.t0;
+      if (ev.model) SV.model = ev.model;
+      run.calls.push({a: ev.t0 - SV.t0, b: ev.t1 - SV.t0, wait: 0, kind: ev.kind, hidden: ev.kind !== "agent_step", inp: ev.in_tok, out: ev.out_tok,
+        tools_offered: ev.tools_offered, schema: ev.schema, asked: ev.tools || [], head: ev.head || "", text: ev.text || "", err: ev.status !== 200 ? "status " + ev.status : null});
+    } else if (ev.type === "end" && run) {
+      const sent = (ev.self_report || "").match(/Tokens: ([0-9.]+)(k?) sent/g);
+      run.result = {passed: ev.passed, tests_passed: ev.tests_passed, tests_failed: ev.tests_failed, test_line: ev.test_line, exit_code: ev.exit_code, in_tok: ev.in_tok,
+        timeout: ev.exit_code === 124, trace_id: ev.trace_id, tasks_passed: ev.tasks_passed, tasks: ev.tasks,
+        self_sent: sent ? sent.reduce((s, x) => { const q = x.match(/([0-9.]+)(k?)/); return s + parseFloat(q[1]) * (q[2] ? 1000 : 1); }, 0) : null};
+      run.status = "";
+    } else if (ev.type === "done") { SV.done = true; SV.secs = SV.tstart ? ev.t - SV.tstart : (performance.now() - SV.started) / 1000; es.close(); clearInterval(SV.timer); sumFetch(rid, 0); }
+    sumDraw();
+  };
+  es.onerror = () => { if (SV !== me || SV.done) return; if (es.readyState === 2) { SV.done = SV.lost = true; clearInterval(SV.timer); $("sgo-msg").textContent = "Lost the live stream. Both chats are still traced in Sentry: reload in a few minutes."; $("sgo").disabled = false; } };
+  sumDraw();
+}
+
+function sumDraw() {
+  if (!SV) return;
+  const el2 = SV.tstart ? Date.now() / 1000 - SV.tstart : (performance.now() - SV.started) / 1000, m = $("sgo-msg"), b = $("sgo");
+  const tasks = SV.tasks.length ? " on " + SV.tasks.map(t => t.replace(/-/g, " ")).join(", ") : "";
+  if (!SV.done) m.textContent = (SV.note ? SV.note + " " : "") + "Live: " + Math.round(el2) + " s on " + (mname(SV.model) || "Nemotron") + ". Stock aider (top) and aider + fix (bottom), one chat each" + tasks + "; red bars are the chat summaries.";
+  else if (!SV.lost) { m.textContent = "Both chats ended after " + Math.round(SV.secs || 0) + " s" + tasks + ". " + (SV.sentry && !SV.sentry.pending ? "" : "Waiting for Sentry's record of each summary (one to five minutes)…"); b.disabled = false; b.textContent = "Run the summary check again"; }
+  renderSheet($("ssheet"), $("snotes"), SV.runs, SV.lanes, {animate: false, src: "sum", tmin: SV.done ? 1 : Math.max(30, el2 * 1.1)});
+  if (sel && sel.src === "sum") detail();
+}
+
+function sumFetch(rid, tries) {
+  const again = () => { if (SV && SV.rid === rid && tries < 50) setTimeout(() => sumFetch(rid, tries + 1), 10000); };
+  fetch("api/summaries/" + rid).then(r => r.json()).then(j => {
+    if (!SV || SV.rid !== rid) return;
+    SV.sentry = j.sentry; sumResult(j); sumDraw();
+    if (!j.sentry || j.sentry.pending) again();
+  }).catch(again);
+}
+
+function sumResult(j) {
+  const box = $("sres"), s = j.sentry || {}, L = s.lanes || {};
+  if (!s.found) { box.hidden = false; box.innerHTML = '<p class="sum-note">' + esc(s.error || s.note || "Waiting for Sentry…") + "</p>"; return; }
+  const a = L.aider, k = L["aider-keep"], o = x => x.summary_results || {};
+  const paid = x => Math.max(x.summaries_started || 0, (o(x)["summary thrown away"] || 0) + (o(x)["summary used"] || 0) + (o(x)["summary failed"] || 0));
+  const row = x => "<tr><td>" + esc(x.name) + "</td><td>" + paid(x) + " <span class=\"cap\">(" + x.summary_calls + " calls, " + fmt(x.summary_input_tokens) + " tokens)</span></td><td class=\"red\"><b>" + (o(x)["summary thrown away"] || 0) + "</b></td><td><b>" + (o(x)["summary used"] || 0) + "</b></td><td>" + (o(x)["summary failed"] || 0) + "</td><td>" + fmt(x.input_tokens) + "</td><td>" + (x.trace_id ? "<a href=\"trace/" + esc(x.trace_id) + "\">spans</a>" : "") + "</td></tr>";
+  box.hidden = false;
+  box.innerHTML = "<p class=\"lede\">Read back from Sentry: stock aider paid for " + paid(a) + " chat summaries, threw away <b class=\"red\">" + (o(a)["summary thrown away"] || 0) + "</b> and used " + (o(a)["summary used"] || 0) + "; aider + fix paid for " + paid(k) + " and used <b>" + (o(k)["summary used"] || 0) + "</b>." +
+    (a.input_tokens ? " Input tokens for the whole chat: " + fmt(a.input_tokens) + " stock, " + fmt(k.input_tokens) + " with the fix (" + Math.round(100 * k.input_tokens / a.input_tokens) + "%)." : "") + (s.pending ? " <span class=\"cap\">(Sentry is still settling; checking again.)</span>" : "") + "</p>" +
+    "<div class=\"tbl-wrap\"><table><thead><tr><th>Chat</th><th>Summary calls paid for</th><th>Thrown away</th><th>Used</th><th>Failed</th><th>Input tokens, all calls</th><th>Sentry</th></tr></thead><tbody>" + row(a) + row(k) + "</tbody></table></div>" +
+    "<p class=\"sum-note\">Each row is one aider chat, read from Sentry's API (environment " + esc(s.environment) + ", span op aider.summary_result, written by sentry_aider.py when aider keeps or drops a finished summary; tokens from the gen_ai.chat spans). The last summary of a chat can still be being written when the chat ends; it has no outcome. Test results swing on this free model; the point is the summaries.</p>";
+}
+
 boot();

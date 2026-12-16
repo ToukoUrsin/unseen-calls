@@ -298,7 +298,8 @@ def text(v):
         L.append("")
     a = v["aider_popularity_now"]
     L += [f"aider on GitHub: {a.get('github_stars')} stars ({a.get('github_source')})" + (f"; PyPI downloads last month: {a['pypi_downloads_last_month']:,} ({a.get('pypi_source')})" if a.get('pypi_downloads_last_month') else "") + ".", "",
-          f"Run one yourself now and get both token totals for it (what aider printed, what was sent; tokens, as the live model is free):  curl -sN {SITE}/verify/live", ""]
+          f"Run one yourself now and get both token totals for it (what aider printed, what was sent; tokens, as the live model is free):  curl -sN {SITE}/verify/live",
+          f"Run the summary check yourself (stock aider and aider + fix side by side on one three-task chat, then what each did with its summaries, read back from Sentry; about four minutes plus Sentry's delay):  curl -sN {SITE}/verify/summaries", ""]
     return "\n".join(L) + "\n"
 
 KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)", "commit_message": "commit message (not shown to you)"}
@@ -306,6 +307,8 @@ KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)", "c
 async def live(begin, LIVE, inside, task):
     """Streams a fresh live run as plain text, then what aider printed, what the tracing relay counted, and what Sentry recorded inside aider."""
     st, r = begin(task)
+    if st == 409 and r.get("task") == "summaries":
+        yield f"The live summary check is going (one live run at a time). Follow it with: curl -sN {SITE}/verify/summaries , or ask again in a few minutes.\n"; return
     if st != 200 and not (st == 409 and r.get("run")):   # busy with another exercise: watch that run instead
         yield f"Could not start a run: {r.get('error')}\n"; return
     rid = r["run"]

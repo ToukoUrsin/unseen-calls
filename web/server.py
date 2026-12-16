@@ -32,6 +32,17 @@ DAILY_CAP = int(os.environ.get("LIVE_DAILY_CAP", "300"))
 LIVE, STATE = {}, {"active": None, "day": None, "count": 0}
 TRACE_FIRST_ASKED = {}   # trace id -> when /trace first found nothing in Sentry (stop reloading after ten minutes)
 
+# The summary check: stock aider and aider with fix/aider_summaries.py (sentry_aider.py --keep-summaries), side by side on
+# the same three-task chat, then what each did with its chat summaries, read back from Sentry (span op aider.summary_result).
+SUMMARIES = "summaries"   # the "task" of a summary check run (it shares the one-run-at-a-time lock with the exercise runs)
+SUM_TASKS = os.environ.get("SUMMARY_TASKS", "scale-generator pig-latin book-store").split()
+SUM_LANES = ["aider", "aider-keep"]
+SUM_NAME = {"aider": "stock aider", "aider-keep": "aider + fix"}
+SUM_ENV = os.environ.get("SUMMARY_ENV", "live-summaries")
+SUM_TIMEOUT = int(os.environ.get("SUMMARY_TIMEOUT", "330"))
+SUM_DAILY_CAP = int(os.environ.get("SUMMARY_DAILY_CAP", "60"))
+SUM_MAX_TOKENS = int(os.environ.get("SUMMARY_MAX_TOKENS", "4000"))   # whole-file answers here are under 1,000 tokens; one test run had a 40k-token ramble
+
 _WARM = []
 class LocalOnly(BaseHTTPMiddleware):
     async def dispatch(self, request, call_next):
@@ -72,6 +83,7 @@ async def run_lane(rid, lane, task):
         p = await asyncio.create_subprocess_exec(*cmd, cwd=w, env=env, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
         out, _ = await asyncio.wait_for(p.communicate(), RUN_TIMEOUT); rc = p.returncode
         said = "|".join(re.findall(r"Tokens: [0-9.]+k? sent, [0-9.]+k? received", out.decode(errors="replace")))
+        if os.environ.get("LANE_LOG_DIR"): Path(os.environ["LANE_LOG_DIR"], f"{rid}-{lane}.out").write_bytes(out)
     except asyncio.TimeoutError:
         p.kill(); rc = 124
     except Exception as e:
@@ -89,6 +101,74 @@ async def run_lane(rid, lane, task):
     if r.status_code == 404:  # no model call reached the relay
         LIVE[rid]["q"].put_nowait(dict(type="end", harness=lane, run=rid, **info, in_tok=0, out_tok=0))
 
+def sum_conv(rid, lane): return f"summaries-{lane}-{rid}"
+
+def sum_turns(w):
+    """The chat both lanes get on stdin, as bench/session_sentry.sh types it: per task /add, the request, /test, /drop.
+    The exercise text goes inline (one line), so the first answer already pushes the history past the 1,024 tokens aider
+    allows a model it has no metadata for, and summaries start from the first task."""
+    out = []
+    for t in SUM_TASKS:
+        s, d = t.replace("-", "_"), w / t
+        txt = (d / ".docs/instructions.md").read_text() + ((d / ".docs/instructions.append.md").read_text() if (d / ".docs/instructions.append.md").exists() else "")
+        out += [f"/add {t}/{s}.py", f"/read-only {t}/{s}_test.py",
+                f"Implement {t}/{s}.py so that the tests in {t}/{s}_test.py pass. Do not change the test file. Use only the Python standard library. The exercise: " + " ".join(txt.split()),
+                f"/test timeout 60 python3 -m pytest -q -p no:cacheprovider {t}/{s}_test.py", "/drop"]
+    return "\n".join(out) + "\n"
+
+async def run_sum_lane(rid, lane):
+    """One aider chat of the summary check: stock aider (lane aider) or aider + fix/aider_summaries.py (lane aider-keep)."""
+    w = Path(f"/tmp/live/{rid}/{lane}"); w.mkdir(parents=True)
+    for t in SUM_TASKS: shutil.copytree(EX / t, w / t, ignore=shutil.ignore_patterns(".meta"))
+    turns = w.parent / f"turns-{lane}.txt"; turns.write_text(sum_turns(w))
+    base = f"http://127.0.0.1:{PORT}/r/{lane}/{rid}/v1"
+    env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD", k)}
+    env.update(HOME=str(w.parent / ("home-" + lane)), OPENAI_API_KEY="local", PYTHONUNBUFFERED="1",
+               GIT_AUTHOR_NAME="live", GIT_AUTHOR_EMAIL="live@example.invalid", GIT_COMMITTER_NAME="live", GIT_COMMITTER_EMAIL="live@example.invalid",
+               SENTRY_ENV=SUM_ENV, SENTRY_CONVERSATION_ID=sum_conv(rid, lane), SENTRY_SESSION_NAME=f"aider summary check, {SUM_NAME[lane]}")
+    for g in (["init", "-q"], ["add", "-A"], ["-c", "user.name=live", "-c", "user.email=live@example.invalid", "commit", "-qm", "exercises"]):
+        await (await asyncio.create_subprocess_exec("git", *g, cwd=w)).wait()
+    name = (relay.RUN_MODEL.get(rid) or "").split("/")[-1] or AIDER_MODEL_NAME
+    cmd = [AIDER_PY, str(HERE / "sentry_aider.py")] + (["--keep-summaries"] if lane == "aider-keep" else []) + [
+        "--model", "openai/" + name, "--openai-api-base", base, "--openai-api-key", "local", "--yes-always", "--no-show-model-warnings",
+        "--no-check-update", "--analytics-disable", "--no-pretty", "--no-fancy-input", "--no-stream"]
+    orig = {t: (w / t / f"{t.replace('-', '_')}_test.py").read_bytes() for t in SUM_TASKS}
+    t0 = time.time(); said = ""; out = b""
+    with open(turns, "rb") as stdin:
+        try:
+            p = await asyncio.create_subprocess_exec(*cmd, cwd=w, env=env, stdin=stdin, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+            try:
+                out, _ = await asyncio.wait_for(p.communicate(), SUM_TIMEOUT); rc = p.returncode
+            except asyncio.TimeoutError:   # two Ctrl-C quit aider cleanly, so sentry_aider.py still sends what it recorded
+                rc = 124
+                for _ in range(2):
+                    try: p.send_signal(2)
+                    except ProcessLookupError: pass
+                    await asyncio.sleep(1)
+                try: out, _ = await asyncio.wait_for(p.communicate(), 30)
+                except asyncio.TimeoutError: p.kill()
+        except Exception as e:
+            rc = 1; print("summary lane error", lane, repr(e), flush=True)
+    txt = out.decode(errors="replace"); said = "|".join(re.findall(r"Tokens: [0-9.]+k? sent, [0-9.]+k? received", txt))
+    if os.environ.get("LANE_LOG_DIR"): Path(os.environ["LANE_LOG_DIR"], f"{rid}-{lane}.out").write_text(txt)
+    if rc not in (0, None): print("summary lane", lane, "exit", rc, txt[-3000:], flush=True)
+    wall = round(time.time() - t0)
+    np_ = nf = tp = 0; lines = []
+    for t in SUM_TASKS:
+        s = t.replace("-", "_"); (w / t / f"{s}_test.py").write_bytes(orig[t])
+        r = await asyncio.create_subprocess_exec(sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", f"{s}_test.py", cwd=w / t,
+                                                 env={"PATH": os.environ.get("PATH", ""), "HOME": str(w)}, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
+        try: last = ((await asyncio.wait_for(r.communicate(), 60))[0].decode(errors="replace").strip().splitlines() or [""])[-1]
+        except asyncio.TimeoutError: r.kill(); last = "timeout"
+        a = int((re.search(r"(\d+) passed", last) or [0, 0])[1]); b = int((re.search(r"(\d+) (failed|error)", last) or [0, 0])[1])
+        np_ += a; nf += b; tp += (b == 0 and a > 0); lines.append(f"{t}: {last[-80:]}")
+    info = dict(passed=tp == len(SUM_TASKS), tests_passed=np_, tests_failed=nf, tasks_passed=tp, tasks=len(SUM_TASKS), test_line="; ".join(lines)[-600:],
+                exit_code=rc, harness_wall_s=wall, task=" ".join(SUM_TASKS), rep=0, self_report=said, conversation=sum_conv(rid, lane))
+    async with httpx.AsyncClient() as c:
+        r = await c.post(f"http://127.0.0.1:{PORT}/end/{lane}/{rid}", json=info, timeout=30)
+    if r.status_code == 404:
+        LIVE[rid]["q"].put_nowait(dict(type="end", harness=lane, run=rid, **info, in_tok=0, out_tok=0))
+
 async def keep_awake(rid):
     """Fly stops an idle machine; a visitor who POSTs and leaves would lose the run mid-way. Ping our own public URL while it runs."""
     app_name = os.environ.get("FLY_APP_NAME")
@@ -101,20 +181,24 @@ async def keep_awake(rid):
 
 async def live_run(rid, task):
     q = LIVE[rid]["q"]
+    lanes = SUM_LANES if task == SUMMARIES else LANES
+    if task == SUMMARIES: relay.RUN_MAX_TOKENS[rid] = SUM_MAX_TOKENS
     asyncio.create_task(keep_awake(rid))
-    for lane in LANES: relay.LISTENERS[(lane, rid)] = q
+    for lane in lanes: relay.LISTENERS[(lane, rid)] = q
     try:
         m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
         STATE["last_run_model"] = m or MODEL
-        q.put_nowait(dict(type="start", task=task, lanes=LANES, t=time.time(), model=m or MODEL))
-        for lane, x in zip(LANES, await asyncio.gather(*(run_lane(rid, lane, task) for lane in LANES), return_exceptions=True)):
+        q.put_nowait(dict(type="start", task=task, lanes=lanes, t=time.time(), model=m or MODEL, **({"tasks": SUM_TASKS, "environment": SUM_ENV} if task == SUMMARIES else {})))
+        jobs = [run_sum_lane(rid, lane) if task == SUMMARIES else run_lane(rid, lane, task) for lane in lanes]
+        for lane, x in zip(lanes, await asyncio.gather(*jobs, return_exceptions=True)):
             if isinstance(x, BaseException): print("lane crashed", lane, repr(x), flush=True); q.put_nowait(dict(type="end", harness=lane, run=rid, error=repr(x)[:200], in_tok=0, out_tok=0))
     finally:
         q.put_nowait(dict(type="done", t=time.time())); STATE["last_done"] = time.time()
-        for lane in LANES: relay.LISTENERS.pop((lane, rid), None)
-        relay.RUN_MODEL.pop(rid, None)
+        for lane in lanes: relay.LISTENERS.pop((lane, rid), None)
+        relay.RUN_MODEL.pop(rid, None); relay.RUN_MAX_TOKENS.pop(rid, None)
         STATE["active"] = None
         shutil.rmtree(f"/tmp/live/{rid}", ignore_errors=True)
+        if task == SUMMARIES: asyncio.create_task(sum_poll(rid))
 
 async def pump(rid):
     st = LIVE[rid]
@@ -126,25 +210,30 @@ async def start(request):
     try: body = await request.json() if request.headers.get("content-type", "").startswith("application/json") else {}
     except ValueError: return JSONResponse({"error": "body is not JSON"}, status_code=400)
     if not isinstance(body, dict): return JSONResponse({"error": "body must be a JSON object"}, status_code=400)
-    code, out = begin(str(body.get("task", "")))
+    code, out = begin(SUMMARIES if body.get("mode") == SUMMARIES or body.get("task") == SUMMARIES else str(body.get("task", "")))
     return JSONResponse(out, status_code=code)
 
 def begin(task):
     """Start a live run on one exercise, or join the one already going. Returns (http status, body)."""
-    if not task: return 400, {"error": "give an exercise: POST {\"task\": \"<exercise>\"}, e.g. {\"task\": \"beer-song\"}"}
-    if not (EX / task / ".docs").exists(): return 400, {"error": "not a live exercise: " + task[:60] + " (live runs use only exercises whose text links to no web page, since aider would fetch it; the others have recorded runs on the page)", "live_exercises": sorted(p.name for p in EX.iterdir() if (p / ".docs").exists())}
+    if not task: return 400, {"error": "give an exercise: POST {\"task\": \"<exercise>\"}, e.g. {\"task\": \"beer-song\"}, or {\"mode\": \"summaries\"} for the summary check"}
+    if task == SUMMARIES:
+        if not (AIDER_PY and os.environ.get("SENTRY_DSN")): return 503, {"error": "the summary check needs aider under sentry_aider.py, which this server is not set up for"}
+    elif not (EX / task / ".docs").exists(): return 400, {"error": "not a live exercise: " + task[:60] + " (live runs use only exercises whose text links to no web page, since aider would fetch it; the others have recorded runs on the page)", "live_exercises": sorted(p.name for p in EX.iterdir() if (p / ".docs").exists())}
     day = time.strftime("%Y-%m-%d")
-    if STATE["day"] != day: STATE.update(day=day, count=0)
+    if STATE["day"] != day: STATE.update(day=day, count=0, sum_count=0)
     if STATE["count"] >= DAILY_CAP: return 429, {"error": "Today's live runs are used up. The recorded runs below are real."}
+    if task == SUMMARIES and STATE.get("sum_count", 0) >= SUM_DAILY_CAP: return 429, {"error": "Today's live summary checks are used up. The recorded runs on the page are real."}
     a = STATE["active"]
     if a and a in LIVE:   # one run at a time: a second visitor watches it
-        if LIVE[a]["task"] == task: return 200, {"run": a, "task": task, "joined": True, "note": "A live run on this exercise is already going (one at a time); you are watching it."}
-        return 409, {"error": f"busy: one live run at a time, and a run on {LIVE[a]['task']} is going. Your {task} run was not started; ask again when it ends (GET /api/live/{a} streams it).", "run": a, "task": LIVE[a]["task"], "joined": True}
+        if LIVE[a]["task"] == task: return 200, {"run": a, "task": task, "joined": True, "note": "This live run is already going (one at a time); you are watching it."}
+        what = "the summary check" if LIVE[a]["task"] == SUMMARIES else f"a run on {LIVE[a]['task']}"
+        return 409, {"error": f"busy: one live run at a time, and {what} is going. Yours was not started; ask again when it ends (GET /api/live/{a} streams it).", "run": a, "task": LIVE[a]["task"], "joined": True}
     rid = "live-" + uuid.uuid4().hex[:8]; STATE["active"] = rid; STATE["count"] += 1
+    if task == SUMMARIES: STATE["sum_count"] = STATE.get("sum_count", 0) + 1
     LIVE[rid] = dict(q=asyncio.Queue(), events=[], cond=asyncio.Event(), t=time.time(), task=task)
     for old in [k for k, v in LIVE.items() if time.time() - v["t"] > 1800]: LIVE.pop(old, None)
     asyncio.create_task(pump(rid)); asyncio.create_task(live_run(rid, task))
-    return 200, {"run": rid, "task": task}
+    return 200, {"run": rid, "task": task, **({"tasks": SUM_TASKS} if task == SUMMARIES else {})}
 
 async def events(request):
     rid = request.path_params["rid"]
@@ -171,6 +260,7 @@ async def health(request):
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.
 SENTRY_READ_TOKEN = os.environ.get("SENTRY_READ_TOKEN"); SENTRY_ORG = os.environ.get("SENTRY_ORG", "touko-ursin")
 SENTRY_PROJECT_ID = os.environ.get("SENTRY_PROJECT_ID", "4512580045701120"); TRACE_CACHE = {}
+SITE = os.environ.get("SITE", "https://hk-sentry-2026-12-02.fly.dev")
 SNAP_DIR = Path(__file__).parent / "static" / "data" / "traces"
 TRACE_FIELDS = ["precise.start_ts", "span.op", "span.description", "span.duration", "span.status", "environment",
                 "tags[gen_ai.agent.name]", "tags[gen_ai.request.model]", "tags[gen_ai.usage.input_tokens,number]",
@@ -240,6 +330,162 @@ async def inside_data(rid):
     return {"run": rid, "pending": not kinds, "calls_by_kind": kinds, "errors": errors, "input_tokens": sum(int(row.get("sum(gen_ai.usage.input_tokens)") or 0) for row in r.json().get("data", [])),
             "trace_id": trace_id, "source": "Sentry API, spans of environment live-aider recorded by Sentry's LiteLLM integration inside aider"}
 
+# ---- the summary check, read back from Sentry --------------------------------------------------------------------------
+SUM_CACHE = {}   # run id -> (time, data) for runs this machine no longer holds
+
+async def sum_sentry(rid):
+    """What Sentry stored for one summary check: per lane, the aider.summary_result spans by outcome and the gen_ai.chat spans by part of aider."""
+    async with httpx.AsyncClient() as c:
+        async def q(query, fields):
+            p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "50"), ("sampling", "HIGHEST_ACCURACY"),
+                 ("environment", SUM_ENV), ("query", query)] + [("field", f) for f in fields]
+            r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
+            if r.status_code != 200: raise RuntimeError("Sentry answered %d" % r.status_code)
+            return r.json().get("data", [])
+        lanes = {}
+        for lane in SUM_LANES:
+            cid = sum_conv(rid, lane)
+            res, chats, agents = await asyncio.gather(q(f"span.op:aider.summary_result gen_ai.conversation.id:{cid}", ["span.description", "count()"]),
+                                                      q(f"span.op:gen_ai.chat gen_ai.conversation.id:{cid}", ["aider.call_kind", "trace", "count()", "sum(gen_ai.usage.input_tokens)"]),
+                                                      q(f"span.op:gen_ai.invoke_agent gen_ai.conversation.id:{cid}", ["span.description", "count()"]))
+            started = sum(int(row.get("count()") or 0) for row in agents if row.get("span.description") == "invoke_agent aider: chat summaries")
+            kinds, toks, trace = {}, {}, None
+            for row in chats:
+                k = row.get("aider.call_kind") or "unlabelled"
+                kinds[k] = kinds.get(k, 0) + int(row.get("count()") or 0); toks[k] = toks.get(k, 0) + int(row.get("sum(gen_ai.usage.input_tokens)") or 0)
+                trace = trace or row.get("trace")
+            out = {d: 0 for d in ("summary thrown away", "summary used", "summary failed")}
+            for row in res: out[row.get("span.description") or "?"] = out.get(row.get("span.description") or "?", 0) + int(row.get("count()") or 0)
+            lanes[lane] = {"name": SUM_NAME[lane], "conversation": cid, "summary_results": out, "calls_by_kind": kinds, "calls": sum(kinds.values()),
+                           "input_tokens": sum(toks.values()), "summaries_started": started, "summary_calls": kinds.get("summary", 0), "summary_input_tokens": toks.get("summary", 0),
+                           "trace_id": trace, "trace_url": f"{SITE}/trace/{trace}" if trace else None}
+    return {"run": rid, "environment": SUM_ENV, "lanes": lanes, "found": all(l["calls"] for l in lanes.values()),
+            "source": f"Sentry API, dataset spans, environment {SUM_ENV}: span op aider.summary_result (written by sentry_aider.py when aider keeps or drops a finished summary) and the gen_ai.chat spans of Sentry's LiteLLM integration inside aider",
+            "read_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+
+async def sum_poll(rid):
+    """After both chats end: read Sentry every 15 s until both lanes' spans are searchable and the numbers hold still (up to about 6 minutes)."""
+    st = LIVE.get(rid)
+    if st is None or not SENTRY_READ_TOKEN: return
+    st["sentry"] = {"pending": True, "note": "waiting for Sentry to make the spans searchable (usually one to five minutes)"}
+    prev, t0 = None, time.time()
+    while time.time() - t0 < 390:
+        await asyncio.sleep(15)
+        try: j = await sum_sentry(rid)
+        except Exception as e:
+            st["sentry"] = dict(st["sentry"], error=str(e)[:200]); continue
+        key = json.dumps(j["lanes"], sort_keys=True)
+        if j["found"] and key == prev:
+            st["sentry"] = dict(j, pending=False, complete=True); return
+        st["sentry"] = dict(j, pending=True, note="Sentry has " + ("both chats; checking the numbers have settled" if j["found"] else "not caught up with both chats yet"))
+        prev = key if j["found"] else None
+    st["sentry"] = dict(st["sentry"], pending=False, complete=False, note="Sentry had not caught up within about six minutes; the trace links and /api/summaries/" + rid + " will show the spans once it has")
+
+def sum_relay(st):
+    """The same run as the tracing relay in front of the model counted it, from the run's event stream (no Sentry delay)."""
+    lanes = {l: {"name": SUM_NAME[l], "calls": 0, "summary_calls": 0, "summary_in_tok": 0, "commit_calls": 0} for l in SUM_LANES}
+    for ev in st["events"]:
+        x = lanes.get(ev.get("harness"))
+        if x is None: continue
+        if ev.get("type") == "chat":
+            x["calls"] += 1
+            if ev.get("kind") == "summary": x["summary_calls"] += 1; x["summary_in_tok"] += int(ev.get("in_tok") or 0)
+            if ev.get("kind") == "commit_message": x["commit_calls"] += 1
+        elif ev.get("type") == "end":
+            x.update({k: ev.get(k) for k in ("in_tok", "out_tok", "tasks_passed", "tasks", "tests_passed", "tests_failed", "exit_code", "harness_wall_s", "trace_id", "self_report", "error") if ev.get(k) is not None})
+    return lanes
+
+async def summaries_api(request):
+    rid = request.path_params["rid"]
+    if not re.fullmatch(r"live-[0-9a-f]{8}", rid): return JSONResponse({"error": "not a live run id"}, status_code=400)
+    st = LIVE.get(rid)
+    if st is not None and st["task"] != SUMMARIES: return JSONResponse({"error": "not a summary check run"}, status_code=400)
+    if st is not None:
+        done = any(e.get("type") == "done" for e in st["events"])
+        return JSONResponse({"run": rid, "tasks": SUM_TASKS, "chats_done": done, "relay": sum_relay(st), "sentry": st.get("sentry") or {"pending": True, "note": "the chats are still running" if not done else "starting to read Sentry"}})
+    if not SENTRY_READ_TOKEN: return JSONResponse({"error": "not configured"}, status_code=503)
+    hit = SUM_CACHE.get(rid)
+    if not hit or time.time() - hit[0] > 60:
+        try: hit = SUM_CACHE[rid] = (time.time(), await sum_sentry(rid))
+        except Exception as e: return JSONResponse({"error": str(e)[:200]}, status_code=502)
+    j = hit[1]
+    return JSONResponse({"run": rid, "chats_done": True, "sentry": dict(j, pending=not j["found"], complete=j["found"])}, status_code=200 if j["found"] else 404)
+
+def sum_text(rid, sen, rel):
+    """The result block of /verify/summaries."""
+    L = []
+    lanes = (sen or {}).get("lanes") or {}
+    if lanes and (sen or {}).get("found"):
+        L.append(f"What each aider did with the chat summaries it paid for, read back from Sentry (environment {SUM_ENV}, span op aider.summary_result):")
+        for lane in SUM_LANES:
+            x = lanes[lane]; o = x["summary_results"]; n = sum(o.values())
+            st_ = max(x["summaries_started"], n)
+            L.append(f"  {x['name']:<12} {st_} {'summary' if st_ == 1 else 'summaries'} paid for ({x['summary_calls']} model calls, {x['summary_input_tokens']:,} tokens in): "
+                     f"{o.get('summary thrown away', 0)} thrown away, {o.get('summary used', 0)} used, {o.get('summary failed', 0)} failed" + (f"; {st_ - n} still being written when the chat ended" if st_ > n else ""))
+        a, b = lanes["aider"], lanes["aider-keep"]
+        L.append(f"Input tokens, every model call of each chat (Sentry, gen_ai.chat spans): stock aider {a['input_tokens']:,} in {a['calls']} calls; aider + fix {b['input_tokens']:,} in {b['calls']} calls" +
+                 (f" ({round(100 * b['input_tokens'] / a['input_tokens'])}% of stock)" if a["input_tokens"] else "") + ".")
+        L.append("Traces (the spans as Sentry stored them, no login):")
+        for lane in SUM_LANES: L.append(f"  {lanes[lane]['name']:<12} {lanes[lane]['trace_url'] or '(no trace id yet)'}")
+        L.append("'Thrown away': aider paid for the summary, then dropped it because the history had grown while it was written (the edit notice it appends). 'Used': the summary replaced the history. The fix is fix/aider_summaries.py.")
+    else:
+        L.append("Sentry had not made both chats searchable yet (" + ((sen or {}).get("error") or (sen or {}).get("note") or "no answer") + ").")
+        for lane in SUM_LANES:
+            if (lanes.get(lane) or {}).get("calls"): L.append(f"  {SUM_NAME[lane]}: Sentry has {lanes[lane]['calls']} calls so far, summaries {json.dumps(lanes[lane]['summary_results'])}")
+        L.append(f"  Read it again in a few minutes: curl -s {SITE}/api/summaries/{rid}")
+        for lane in SUM_LANES:
+            if (rel.get(lane) or {}).get("trace_id"): L.append(f"  relay's trace of {SUM_NAME[lane]}: {SITE}/trace/{rel[lane]['trace_id']}")
+    return "\n".join(L) + "\n"
+
+SUM_KIND = {"agent_step": "answer", "summary": "chat summary (not shown to you)", "commit_message": "commit message (not shown to you)"}
+
+async def verify_summaries(request):
+    async def gen():
+        t_wait, said = time.time(), False
+        while True:
+            code, r = begin(SUMMARIES)
+            if code == 200: break
+            if code == 409 and r.get("run") and time.time() - t_wait < 600:   # another visitor's exercise run: wait for it, then start
+                if not said: yield f"Another visitor's live run on {r.get('task')} is going (one live run at a time). Waiting for it to end, then starting the summary check...\n"; said = True
+                await asyncio.sleep(5); continue
+            yield f"Could not start the summary check: {r.get('error')}\n"; return
+        rid = r["run"]
+        yield ((f"The summary check {rid} is already going (one live run at a time), so this follows it.\n" if r.get("joined") else f"Started the summary check {rid}.\n") +
+               f"Stock aider 0.86.2 and aider + fix (sentry_aider.py --keep-summaries, fix/aider_summaries.py), side by side, each one chat of the same {len(SUM_TASKS)} tasks: {', '.join(SUM_TASKS)}.\n"
+               "Per task: /add the file, the request, /test, /drop, as bench/session_sentry.sh types it. Model: NVIDIA's free Nemotron (reasoning off); aider has no metadata for it, so it keeps 1,024 tokens of history and summarizes the rest.\n"
+               "Each model call as it lands (from the tracing relay in front of the model). This takes about three to four minutes:\n")
+        i, t0 = 0, time.time()
+        while time.time() - t0 < SUM_TIMEOUT + 240:
+            s = LIVE.get(rid)
+            if not s: break
+            n0 = i
+            while i < len(s["events"]):
+                ev = s["events"][i]; i += 1
+                if ev.get("type") == "start" and ev.get("model"): yield f"  (model: {ev['model']})\n"
+                elif ev.get("type") == "chat":
+                    yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} {SUM_KIND.get(ev.get('kind'), ev.get('kind')):<34} {int(ev.get('in_tok') or 0):>8,} tokens in\n"
+                elif ev.get("type") == "end":
+                    yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} chat ended after {ev.get('harness_wall_s')} s; tasks whose tests pass: {ev.get('tasks_passed')} of {ev.get('tasks')}\n"
+                elif ev.get("type") == "done": t0 = 0
+            if t0 == 0: break
+            await asyncio.sleep(1)
+        s = LIVE.get(rid)
+        if not s: yield "The run is gone from this machine (it restarted?).\n"; return
+        rel = sum_relay(s)
+        yield "\nBoth chats ended. What the relay counted (no Sentry delay):\n"
+        for lane in SUM_LANES:
+            x = rel[lane]
+            yield f"  {x['name']:<12} {x['calls']} model calls, {int(x.get('in_tok') or 0):,} tokens in; {x['summary_calls']} chat summaries ({x['summary_in_tok']:,} tokens in), {x['commit_calls']} commit messages; tasks passing {x.get('tasks_passed')} of {x.get('tasks')}\n"
+        yield "\nWaiting for Sentry (spans take one to five minutes to become searchable)...\n"
+        t1 = time.time()
+        while time.time() - t1 < 420:
+            sen = s.get("sentry") or {}
+            if not sen.get("pending", True) or not SENTRY_READ_TOKEN: break
+            await asyncio.sleep(5)
+            if int(time.time() - t1) % 30 < 5: yield f"  ... {int(time.time() - t1)} s: {sen.get('note') or 'reading'}\n"
+        yield "\n" + sum_text(rid, s.get("sentry"), rel)
+    return StreamingResponse(gen(), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
 import verify
 async def verify_page(request):
     if request.query_params.get("format") == "json": return JSONResponse(await verify.cached())
@@ -292,6 +538,6 @@ async def trace_page(request):
             f"</tbody></table></div><footer><p>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a>.</p></footer></main>")
     return HTMLResponse(body, status_code=code if code != 200 else 200)
 
-app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/api/inside/{rid}", inside), Route("/trace/{tid}", trace_page), Route("/verify", verify_page), Route("/api/verify", verify_page), Route("/verify/live", verify_live),
+app = Starlette(routes=[Route("/api/live", start, methods=["POST"]), Route("/api/live/{rid}", events), Route("/healthz", health), Route("/api/trace/{tid}", trace), Route("/api/inside/{rid}", inside), Route("/trace/{tid}", trace_page), Route("/verify", verify_page), Route("/api/verify", verify_page), Route("/verify/live", verify_live), Route("/verify/summaries", verify_summaries), Route("/api/summaries/{rid}", summaries_api),
                         *relay.app.routes, Mount("/", StaticFiles(directory=HERE / "static", html=True))],
                 middleware=[Middleware(LocalOnly)])

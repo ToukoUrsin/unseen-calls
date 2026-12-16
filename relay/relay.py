@@ -32,6 +32,7 @@ PRIMARY_COOLDOWN = float(os.environ.get("PRIMARY_COOLDOWN", "900"))
 PRIMARY_DOWN_UNTIL = 0.0
 CALL_WAIT = float(os.environ.get("CALL_WAIT", "420"))   # a call to the run's model with no answer in this long is retried
 RUN_MODEL = {}   # live run id -> the model every call of that run uses
+RUN_MAX_TOKENS = {}   # live run id -> answer length cap (the summary check: one rambling answer must not hold the one live slot for minutes)
 async def pick_run_model(rid):
     """Probe the forced model once (short request) unless it is cooling down; pin the run to whichever answers."""
     if FALLBACK_MODEL and FORCE_MODEL and time.time() >= PRIMARY_DOWN_UNTIL:
@@ -205,7 +206,8 @@ async def chat(request):
     run = get_run(h, t); t_req = time.time(); on_request(run, body, t_req)
     run.n += 1; run.stats["calls"] += 1
     asked_model = body.get("model"); model = RUN_MODEL.get(t) or current_model() or asked_model; body["model"] = model
-    if t in RUN_MODEL and h == "bare": body.setdefault("max_tokens", 6000)   # live demo: a single answer, so a rambling free model can't hold the one live slot for minutes
+    if t in RUN_MODEL and h == "bare": body.setdefault("max_tokens", 6000)
+    if t in RUN_MAX_TOKENS: body.setdefault("max_tokens", RUN_MAX_TOKENS[t])   # live demo: a single answer, so a rambling free model can't hold the one live slot for minutes
     if os.environ.get("NO_THINK") == "1":   # live demo: Nemotron answers in seconds with its reasoning switched off (recorded runs kept it on)
         body.setdefault("chat_template_kwargs", {})["enable_thinking"] = False
     msgs = body.get("messages", []); tools = body.get("tools") or []
