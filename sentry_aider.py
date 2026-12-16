@@ -5,7 +5,8 @@
 Sentry's own LiteLLM integration records every model call aider makes (tokens, model, prompt and reply) as a
 gen_ai.chat span. This file adds what only aider knows, so Sentry can tell the calls apart:
 
-  invoke_agent aider                       one span per message you send; the calls you see
+  invoke_agent aider                       one span per message you send; the calls you see (a command that calls
+                                           no model, like /add or /clear, becomes a plain function span instead)
   invoke_agent aider: commit messages      the call that writes each git commit message (never shown to you)
   invoke_agent aider: chat summaries       background summaries of the chat history (never shown to you)
   execute_tool edit files / git commit / run tests / lint
@@ -35,12 +36,16 @@ except Exception:
 KIND = contextvars.ContextVar("aider_call_kind", default="answer")
 CONV = os.environ.get("SENTRY_CONVERSATION_ID") or "aider"
 _litellm_input = sentry_litellm._input_callback
+ANSWER_CALLS = [0]  # model calls made for answers; a message that made none (/add, /clear, /test) is not an agent run
+_CALLS_AT_START = {}
 
 
 def _input_callback(kwargs):
     """Sentry's LiteLLM integration opens the chat span here; label it with the part of aider that made the call."""
     _litellm_input(kwargs)
     span, kind = sentry_litellm._peek_span(kwargs), KIND.get()
+    if kind == "answer":
+        ANSWER_CALLS[0] += 1
     if span is not None:
         span.set_data("aider.call_kind", kind)
         span.set_data("aider.shown_to_user", kind == "answer")
@@ -96,6 +101,8 @@ def agent_span(name, hidden):
     s.set_data("gen_ai.agent.name", name)
     s.set_data("gen_ai.conversation.id", CONV)
     s.set_data("aider.shown_to_user", not hidden)
+    if not hidden:
+        _CALLS_AT_START[id(s)] = ANSWER_CALLS[0]
     return s
 
 
@@ -127,6 +134,10 @@ def wrap(cls, attr, make_span, after=None, kind=None):
 
 def _run_one_after(span, a, kw, res):
     coder = a[0]
+    if ANSWER_CALLS[0] == _CALLS_AT_START.pop(id(span), -1):  # a command, no model call: keep it off Sentry's Agents page
+        span.op, span.description = "function", "aider command (no model call)"
+        for k in ("gen_ai.operation.name", "gen_ai.agent.name"):
+            span._data.pop(k, None)
     span.set_data("aider.session_cost_usd", round(getattr(coder, "total_cost", 0.0), 6))
     span.set_data("aider.usage_report", getattr(coder, "usage_report", None))
 
