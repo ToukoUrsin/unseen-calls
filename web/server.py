@@ -412,7 +412,7 @@ async def summaries_api(request):
         try: hit = SUM_CACHE[rid] = (time.time(), await sum_sentry(rid))
         except Exception as e: return JSONResponse({"error": str(e)[:200]}, status_code=502)
     j = hit[1]
-    return JSONResponse({"run": rid, "chats_done": True, "sentry": dict(j, pending=not j["found"], complete=j["found"])}, status_code=200 if j["found"] else 404)
+    return JSONResponse({"run": rid, "chats_done": True, "sentry": dict(j, pending=not j["found"], complete=j["found"], note=None if j["found"] else "no summary spans for this run in Sentry (yet): a run cut off by a server restart leaves none")}, status_code=200 if j["found"] else 202)
 
 def sum_text(rid, sen, rel):
     """The result block of /verify/summaries."""
