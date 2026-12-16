@@ -53,7 +53,7 @@ async def events(c, params, pages=10):
         cursor = m.group(1)
     return rows
 
-SUMMARY_ENVS = ["sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2", "sentry-aider-nemo-stock", "sentry-aider-nemo-keep"]
+SUMMARY_ENVS = ["sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2", "sentry-aider-nemo-stock", "sentry-aider-nemo-keep", "sentry-aider-real-stock", "sentry-aider-real-keep"]
 
 F_SPAN = ["gen_ai.conversation.id", "aider.call_kind", "count()", "sum(gen_ai.usage.input_tokens)", "sum(gen_ai.usage.output_tokens)",
           "sum(gen_ai.cost.input_tokens)", "sum(gen_ai.cost.output_tokens)", "sum(gen_ai.cost.total_tokens)"]
