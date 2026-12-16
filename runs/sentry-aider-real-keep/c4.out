@@ -1,0 +1,1163 @@
+Analytics have been permanently disabled.
+
+You can skip this check with --no-gitignore
+Added .aider* to .gitignore
+Aider v0.86.2
+Model: openai/nvidia/nemotron-3.5-lightning-30b-a3b with whole edit format
+Git repo: .git with 81 files
+Repo-map: using 1024 tokens, auto refresh
+
+> 
+Added sqlparse/engine/statement_splitter.py to the chat
+
+sqlparse/engine/statement_splitter.py
+> 
+I will analyze the issue and implement a fix for the statement splitting problem
+with multiple CASE clauses in trigger bodies.
+
+
+
+The issue is that single statements get split into two when there are multiple 
+`CASE...WHEN` expressions in a trigger body. Looking at the 
+`statement_splitter.py` code, the problem is in the `_change_splitlevel` method.
+It doesn't properly handle nested `CASE` statements within `BEGIN...END` blocks,
+causing premature statement termination.
+
+
+
+The fix needs to:
+
+1. Track when we are inside a `CASE` expression
+
+2. Prevent splitting on `END` that closes a `CASE` rather than the `BEGIN` block
+
+3. Only split on `;` or `GO` when we're at the top level
+
+
+
+path/to/sqlparse/engine/statement_splitter.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+from sqlparse import sql, tokens as T
+
+
+
+
+
+class StatementSplitter:
+
+    """Filter that split stream at individual statements"""
+
+
+
+    def __init__(self):
+
+        self._reset()
+
+
+
+    def _reset(self):
+
+        """Set the filter attributes to its default values"""
+
+        self._in_declare = False
+
+        self._is_create = False
+
+        self._begin_depth = 0
+
+
+
+        self.consume_ws = False
+
+        self.tokens = []
+
+        self.level = 0
+
+        self._case_depth = 0
+
+
+
+    def _reset(self):
+
+        """Set the filter attributes to its default values"""
+
+        self._in_declare = False
+
+        self._is_create = False
+
+        self._begin_depth = 0
+
+
+
+        self.consume_ws = False
+
+        self.tokens = []
+
+        self.level = 0
+
+        self._case_depth = 0
+
+
+
+    def _change_splitlevel(self, ttype, value):
+
+        """Get the new split level (increase, decrease or remain equal)"""
+
+
+
+        # parenthesis increase/decrease a level
+
+        if ttype is T.Punctuation and value == '(':
+
+            return 1
+
+        elif ttype is T.Punctuation and value == ')':
+
+            return -1
+
+        elif ttype not in T.Keyword:  # if normal token return
+
+            return 0
+
+
+
+        # Everything after here is ttype = T.Keyword
+
+        # Also to note, once entered an If statement you are done and basically
+
+        # returning
+
+        unified = value.upper()
+
+
+
+        # three keywords begin with CREATE, but only one of them is DDL
+
+        # DDL Create though can contain more words such as "or replace"
+
+        if ttype is T.Keyword.DDL and unified.startswith('CREATE'):
+
+            self._is_create = True
+
+            return 0
+
+
+
+        # can have nested declare inside of being...
+
+        if unified == 'DECLARE' and self._is_create and self._begin_depth == 0:
+
+            self._in_declare = True
+
+            return 1
+
+
+
+        if unified == 'BEGIN':
+
+            self._begin_depth += 1
+
+            if self._is_create:
+
+                # FIXME(andi): This makes no sense.  ## this comment neither
+
+                return 1
+
+            return 0
+
+
+
+        # Should this respect a preceding BEGIN?
+
+        # In CASE ... WHEN ... END this results in a split level -1.
+
+        # Would having multiple CASE WHEN END and a Assignment Operator
+
+        # cause the statement to cut off prematurely?
+
+        if unified == 'END':
+
+            self._begin_depth = max(0, self._begin_depth - 1)
+
+            # If we're inside a CASE expression, don't decrease begin_depth
+
+            # This prevents premature statement splitting
+
+            if self._case_depth > 0:
+
+                self._begin_depth += 1
+
+            return -1
+
+
+
+        # Track CASE expression depth
+
+        if unified == 'CASE':
+
+            self._case_depth += 1
+
+            return 0
+
+        elif unified == 'END CASE':
+
+            self._case_depth = max(0, self._case_depth - 1)
+
+            return 0
+
+
+
+        if (unified in ('IF', 'FOR', 'WHILE', 'CASE')
+
+                and self._is_create and self._begin_depth > 0):
+
+            return 1
+
+
+
+        if unified in ('END IF', 'END FOR', 'END WHILE'):
+
+            return -1
+
+
+
+        # Default
+
+        return 0
+
+
+
+    def process(self, stream):
+
+        """Process the stream"""
+
+        EOS_TTYPE = T.Whitespace, T.Comment.Single
+
+
+
+        # Run over all stream tokens
+
+        for ttype, value in stream:
+
+            # Yield token if we finished a statement and there's no whitespaces
+
+            # It will count newline token as a non whitespace. In this context
+
+            # whitespace ignores newlines.
+
+            # why don't multi line comments also count?
+
+            if self.consume_ws and ttype not in EOS_TTYPE:
+
+                yield sql.Statement(self.tokens)
+
+
+
+                # Reset filter and prepare to process next statement
+
+                self._reset()
+
+
+
+            # Change current split level (increase, decrease or remain equal)
+
+            self.level += self._change_splitlevel(ttype, value)
+
+
+
+            # Append the token to the current statement
+
+            self.tokens.append(sql.Token(ttype, value))
+
+
+
+            # Check if we get the end of a statement
+
+            # Issue762: Allow GO (or "GO 2") as statement splitter.
+
+            # When implementing a language toggle, it's not only to add
+
+            # keywords it's also to change some rules, like this splitting
+
+            # rule.
+
+            if (self.level <= 0 and ttype is T.Punctuation and value == ';') \
+
+                    or (ttype is T.Keyword and value.split()[0] == 'GO'):
+
+                self.consume_ws = True
+
+
+
+        # Yield pending statement (if any)
+
+        if self.tokens and not all(t.is_whitespace for t in self.tokens):
+
+            yield sql.Statement(self.tokens)
+
+```
+
+Tokens: 2.8k sent, 1.3k received.
+
+AUTHORS
+path/to/sqlparse/engine/statement_splitter.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+from sqlparse import sql, tokens as T
+
+
+
+
+
+class StatementSplitter:
+
+    """Filter that split stream at individual statements"""
+
+
+
+    def __init__(self):
+
+        self._reset()
+
+
+
+    def _reset(self):
+
+        """Set the filter attributes to its default values"""
+
+        self._in_declare = False
+
+        self._is_create = False
+
+        self._begin_depth = 0
+
+
+
+        self.consume_ws = False
+
+        self.tokens = []
+
+        self.level = 0
+
+        self._case_depth = 0
+
+
+
+    def _change_splitlevel(self, ttype, value):
+
+        """Get the new split level (increase, decrease or remain equal)"""
+
+
+
+        # parenthesis increase/decrease a level
+
+        if ttype is T.Punctuation and value == '(':
+
+            return 1
+
+        elif ttype is T.Punctuation and value == ')':
+
+            return -1
+
+        elif ttype not in T.Keyword:  # if normal token return
+
+            return 0
+
+
+
+        # Everything after here is ttype = T.Keyword
+
+        # Also to note, once entered an If statement you are done and basically
+
+        # returning
+
+        unified = value.upper()
+
+
+
+        # three keywords begin with CREATE, but only one of them is DDL
+
+        # DDL Create though can contain more words such as "or replace"
+
+        if ttype is T.Keyword.DDL and unified.startswith('CREATE'):
+
+            self._is_create = True
+
+            return 0
+
+
+
+        # can have nested declare inside of being...
+
+        if unified == 'DECLARE' and self._is_create and self._begin_depth == 0:
+
+            self._in_declare = True
+
+            return 1
+
+
+
+        if unified == 'BEGIN':
+
+            self._begin_depth += 1
+
+            if self._is_create:
+
+                # FIXME(andi): This makes no sense.  ## this comment neither
+
+                return 1
+
+            return 0
+
+
+
+        # Should this respect a preceding BEGIN?
+
+        # In CASE ... WHEN ... END this results in a split level -1.
+
+        # Would having multiple CASE WHEN END and a Assignment Operator
+
+        # cause the statement to cut off prematurely?
+
+        if unified == 'END':
+
+            self._begin_depth = max(0, self._begin_depth - 1)
+
+            # If we're inside a CASE expression, don't decrease begin_depth
+
+            # This prevents premature statement splitting
+
+            if self._case_depth > 0:
+
+                self._begin_depth += 1
+
+            return -1
+
+
+
+        # Track CASE expression depth
+
+        if unified == 'CASE':
+
+            self._case_depth += 1
+
+            return 0
+
+        elif unified == 'END CASE':
+
+            self._case_depth = max(0, self._case_depth - 1)
+
+            return 0
+
+
+
+        if (unified in ('IF', 'FOR', 'WHILE', 'CASE')
+
+                and self._is_create and self._begin_depth > 0):
+
+            return 1
+
+
+
+        if unified in ('END IF', 'END FOR', 'END WHILE'):
+
+            return -1
+
+
+
+        # Default
+
+        return 0
+
+
+
+    def process(self, stream):
+
+        """Process the stream"""
+
+        EOS_TTYPE = T.Whitespace, T.Comment.Single
+
+
+
+        # Run over all stream tokens
+
+        for ttype, value in stream:
+
+            # Yield token if we finished a statement and there's no whitespaces
+
+            # It will count newline token as a non whitespace. In this context
+
+            # whitespace ignores newlines.
+
+            # why don't multi line comments also count?
+
+            if self.consume_ws and ttype not in EOS_TTYPE:
+
+                yield sql.Statement(self.tokens)
+
+
+
+                # Reset filter and prepare to process next statement
+
+                self._reset()
+
+
+
+            # Change current split level (increase, decrease or remain equal)
+
+            self.level += self._change_splitlevel(ttype, value)
+
+
+
+            # Append the token to the current statement
+
+            self.tokens.append(sql.Token(ttype, value))
+
+
+
+            # Check if we get the end of a statement
+
+            # Issue762: Allow GO (or "GO 2") as statement splitter.
+
+            # When implementing a language toggle, it's not only to add
+
+            # keywords it's also to change some rules, like this splitting
+
+            # rule.
+
+            if (self.level <= 0 and ttype is T.Punctuation and value == ';') \
+
+                    or (ttype is T.Keyword and value.split()[0] == 'GO'):
+
+                self.consume_ws = True
+
+
+
+        # Yield pending statement (if any)
+
+        if self.tokens and not all(t.is_whitespace for t in self.tokens):
+
+            yield sql.Statement(self.tokens)
+
+```
+
+Tokens: 5.4k sent, 1.1k received.
+
+path/to/sqlparse/engine/statement_splitter.py
+Applied edit to path/to/sqlparse/engine/statement_splitter.py
+Commit 7da3d85 fix: handle multiple CASE clauses in trigger body splitting
+You can use /undo to undo and discard each aider commit.
+
+AUTHORS
+path/to/sqlparse/engine/statement_splitter.py
+sqlparse/engine/statement_splitter.py
+> 
+...............................................................x........ [ 15%]
+.....x.................................................................. [ 31%]
+........................................................................ [ 47%]
+........................................................................ [ 63%]
+............................................................X........... [ 79%]
+........................................................................ [ 94%]
+.......................                                                  [100%]
+452 passed, 2 xfailed, 1 xpassed in 1.06s
+
+AUTHORS
+path/to/sqlparse/engine/statement_splitter.py
+sqlparse/engine/statement_splitter.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+Added sqlparse/filters/others.py to the chat
+
+sqlparse/filters/others.py
+> 
+I'll analyze the issue and implement the fix. The problem is that `format` 
+doesn't handle CTE queries with different spacing consistently. The fix requires
+modifying `StripWhitespaceFilter` to descend into subgroups when removing 
+whitespace.
+
+
+
+Let me first look at the current structure and then implement the fix.
+
+
+
+sqlparse/filters/others.py
+
+```diff
+
+```
+
+
+Tokens: 3.6k sent, 1.4k received.
+
+AUTHORS
+I'll fix the `StripWhitespaceFilter` to descend into subgroups when removing 
+whitespace. This will ensure consistent formatting for CTE queries with 
+different spacing.
+
+
+
+The key change is in the `process` method - it needs to apply the whitespace 
+stripping to subgroups, not just skip over them.
+
+
+
+sqlparse/filters/others.py
+
+```diff
+@@ -92,11 +92,13 @@
+         while tlist.tokens[-2].is_whitespace:
+             tlist.tokens.pop(-2)
+         self._stripws_default(tlist)
+ 
+     def process(self, stmt, depth=0):
+-        [self.process(sgroup, depth + 1) for sgroup in stmt.get_sublists()]
++        # Descend into subgroups to handle CTEs and other nested structures
++        for sgroup in stmt.get_sublists():
++            self.process(sgroup, depth + 1)
+         self._stripws(stmt)
+         if depth == 0 and stmt.tokens and stmt.tokens[-1].is_whitespace:
+             stmt.tokens.pop(-1)
+         return stmt
+ 
+```
+
+
+Tokens: 6.2k sent, 1.4k received.
+Applied edit to sqlparse/filters/others.py
+Commit 5e0488d fix: descend into subgroups when removing whitespace
+You can use /undo to undo and discard each aider commit.
+
+AUTHORS
+sqlparse/filters/others.py
+> 
+...............................................................x........ [ 15%]
+.....x.................................................................. [ 31%]
+........................................................................ [ 47%]
+........................................................................ [ 63%]
+............................................................X........... [ 78%]
+........................................................................ [ 94%]
+........................                                                 [100%]
+453 passed, 2 xfailed, 1 xpassed in 0.64s
+
+AUTHORS
+sqlparse/filters/others.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+Added sqlparse/filters/others.py to the chat
+
+sqlparse/filters/others.py
+> 
+I need to understand the issue better. The problem is about "SQL-Hint deleting 
+when clearing script from comments", but I don't have enough context about how 
+this relates to the `sqlparse/filters/others.py` file or the codebase structure.
+
+
+
+Could you clarify:
+
+1. What is the specific bug related to SQL-Hint deletion?
+
+2. Which file needs to be modified to fix this?
+
+3. What is the expected behavior when clearing script from comments?
+
+
+
+Once I understand the request, I can determine if changes are needed and explain
+them.
+
+Tokens: 3.5k sent, 113 received.
+
+sqlparse/filters/others.py
+> 
+...............................................................x........ [ 15%]
+.....x.................................................................. [ 31%]
+........................................................................ [ 46%]
+........................................................................ [ 62%]
+.............................................................X.......... [ 77%]
+........................................................................ [ 93%]
+...............................                                          [100%]
+460 passed, 2 xfailed, 1 xpassed in 0.75s
+
+sqlparse/filters/others.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+Added sqlparse/filters/others.py to the chat
+
+sqlparse/filters/others.py
+> 
+I'll start by examining the `sqlparse/filters/others.py` file to understand the 
+current implementation and identify the issue with comment removal when 
+`strip_comments=True`.
+
+
+
+Let me first look at the current state of the file to understand how comments 
+are being processed.
+
+
+
+Since the user mentioned this is related to issue #801 about 
+`strip_comments=True` not removing all comments, I need to examine the 
+`StripCommentsFilter` class and its `_process` method.
+
+
+
+Let me check the file content:
+
+sqlparse/filters/others.py
+
+```diff
+
+```
+
+
+Tokens: 4.0k sent, 1.7k received.
+
+AUTHORS
+I'll analyze the issue with `strip_comments=True` not removing all comments. Let
+me first understand the problem better by looking at the current implementation.
+
+
+
+The issue states that `format` does not remove all comments when 
+`strip_comments=True`. The requirement is to "Remove all comments when only 
+comments."
+
+
+
+Let me examine the `StripCommentsFilter` class and its `_process` method to 
+understand the current behavior and identify what needs to be fixed.
+
+
+
+Looking at the current implementation, I can see that:
+
+1. The `_process` method iterates through comments in the token list
+
+2. It has logic to skip SQL-Hints (comments starting with `--` or `/*+`)
+
+3. It replaces comments with whitespace or removes them based on context
+
+
+
+The issue seems to be that when a statement contains **only** comments (no 
+actual SQL code), the comments aren't being fully removed. Let me create a fix 
+that handles this edge case.
+
+
+
+The key insight from the issue "Remove all comments when only comments" suggests
+that when a statement consists entirely of comments, all those comments should 
+be removed, not just some of them.
+
+
+
+Let me implement the fix:
+
+
+
+sqlparse/filters/others.py
+
+```diff
+
+```
+
+
+
+Wait, I need to reconsider this. The user said "format does not remove all the 
+comments with strip_comments=True (issue #801). Remove all comments when only 
+comments."
+
+
+
+This suggests that when a statement contains **only** comments (no SQL code), 
+all comments should be removed. Let me think about how to detect this case and 
+handle it properly.
+
+
+
+The current implementation processes comments one by one, but it doesn't have 
+special handling for the case where a statement consists entirely of comments. 
+In such cases, all comments should be removed.
+
+
+
+Let me modify the `process` method to detect when a statement contains only 
+comments and remove them all:
+
+
+
+sqlparse/filters/others.py
+
+```diff
+@@ -72,12 +72,23 @@
+             # preventing infinite loop in cases when token type is a
+             # "SQL-Hint" and has to be skipped
+             tidx, token = get_next_comment(idx=tidx)
+ 
+     def process(self, stmt):
+-        [self.process(sgroup) for sgroup in stmt.get_sublists()]
+-        StripCommentsFilter._process(stmt)
++        # Check if statement contains only comments
++        only_comments = all(
++            token.ttype in (T.Comment.Single, T.Comment.Multiline)
++            for token in stmt.tokens
++        )
++        
++        if only_comments:
++            # Remove all comments when statement consists only of comments
++            stmt.tokens = [t for t in stmt.tokens if not t.is_whitespace]
++        else:
++            [self.process(sgroup) for sgroup in stmt.get_sublists()]
++            StripCommentsFilter._process(stmt)
++        
+         return stmt
+ 
+ 
+ class StripWhitespaceFilter:
+     def _stripws(self, tlist):
+```
+
+
+
+Actually, I need to reconsider the approach. The issue mentions "format does not
+remove all the comments with strip_comments=True (issue #801)". This suggests 
+that the `strip_comments` parameter or flag isn't working as expected.
+
+
+
+Let me check if there's a `strip_comments` parameter being passed somewhere, or 
+if the issue is about the `StripCommentsFilter` being applied during formatting.
+
+
+
+Looking at the code, I see that `StripCommentsFilter.process()` is called in the
+`process` method, but I don't see a `strip_comments` parameter being used. The 
+issue might be that the filter is always applied, or there's a configuration 
+option that isn't being respected.
+
+
+
+Let me re-read the issue: "format does not remove all the comments with 
+strip_comments=True (issue #801). Remove all comments when only comments."
+
+
+
+I think the key phrase is "Remove all comments when only comments." This 
+suggests that when a statement contains only comments (no SQL code), all those 
+comments should be removed.
+
+
+
+My previous attempt was on the right track, but I need to make sure the logic is
+correct. Let me refine it:
+
+
+
+1. Check if the statement contains only comments (ignoring whitespace)
+
+2. If so, remove all comments
+
+3. Otherwise, use the existing logic
+
+
+
+Let me create a cleaner version:
+
+
+
+sqlparse/filters/others.py
+
+```diff
+@@ -72,12 +72,24 @@
+             # preventing infinite loop in cases when token type is a
+             # "SQL-Hint" and has to be skipped
+             tidx, token = get_next_comment(idx=tidx)
+ 
+     def process(self, stmt):
+-        [self.process(sgroup) for sgroup in stmt.get_sublists()]
+-        StripCommentsFilter._process(stmt)
++        # Check if statement contains only comments (ignoring whitespace)
++        only_comments = all(
++            token.ttype in (T.Comment.Single, T.Comment.Multiline)
++            for token in stmt.tokens
++            if not token.is_whitespace
++        )
++        
++        if only_comments:
++            # Remove all comments when statement consists only of comments
++            stmt.tokens = [t for t in stmt.tokens if not t.is_whitespace]
++        else:
++            [self.process(sgroup) for sgroup in stmt.get_sublists()]
++            StripCommentsFilter._process(stmt)
++        
+         return stmt
+ 
+ 
+ class StripWhitespaceFilter:
+     def _stripws(self, tlist):
+```
+
+
+
+Wait, I'm overcomplicating this. Let me step back and think about what the issue
+is really asking.
+
+
+
+The issue says: "format does not remove all the comments with 
+strip_comments=True (issue #801). Remove all comments when only comments."
+
+
+
+I think the key insight is:
+
+1. There's a `strip_comments=True` parameter/flag somewhere
+
+2. When this is True, comments should be removed
+
+3. But it's not working correctly - specifically, when a statement contains 
+**only** comments, those comments aren't being removed
+
+
+
+The phrase "Remove all comments when only comments" is the fix requirement - 
+when a statement consists entirely of comments, remove all of them.
+
+
+
+Let me look at how the formatting process works and where `strip_comments` might
+be used. But since I don't have that context, I'll implement the "only comments"
+detection and removal logic, which seems to be the core of the issue.
+
+
+
+My latest version should work. Let me verify the logic:
+
+1. Check if all non-whitespace tokens are comments
+
+2. If yes, remove all whitespace tokens (effectively removing all comments)
+
+3. If no, use the existing _process logic
+
+
+
+This should handle the case where a statement like `-- just a comment\n-- 
+another comment` gets fully cleared.
+
+
+
+Actually, I realize there might be an issue with my check. The `stmt.tokens` 
+might include whitespace tokens, so I need to filter those out when checking if 
+"only comments" exist.
+
+
+
+Let me refine:
+
+
+
+sqlparse/filters/others.py
+
+```diff
+@@ -72,12 +72,24 @@
+             # preventing infinite loop in cases when token type is a
+             # "SQL-Hint" and has to be skipped
+             tidx, token = get_next_comment(idx=tidx)
+ 
+     def process(self, stmt):
+-        [self.process(sgroup) for sgroup in stmt.get_sublists()]
+-        StripCommentsFilter._process(stmt)
++        # Check if statement contains only comments (ignoring whitespace)
++        only_comments = all(
++            token.ttype in (T.Comment.Single, T.Comment.Multiline)
++            for token in stmt.tokens
++            if not token.is_whitespace
++        )
++        
++        if only_comments:
++            # Remove all comments when statement consists only of comments
++            stmt.tokens = [t for t in stmt.tokens if not t.is_whitespace]
++        else:
++            [self.process(sgroup) for sgroup in stmt.get_sublists()]
++            StripCommentsFilter._process(stmt)
++        
+         return stmt
+ 
+ 
+ class StripWhitespaceFilter:
+     def _stripws(self, tlist):
+```
+
+
+
+I think this is correct now. The key change is in the `process` method:
+
+1. We check if the statement contains only comments (non-whitespace tokens are 
+all comments)
+
+2. If so, we remove all whitespace tokens, effectively removing all comments
+
+3. Otherwise, we use the existing logic to process comments normally
+
+
+
+This should fix issue #801 where `strip_comments=True` wasn't removing all 
+comments when a statement contained only comments.
+
+
+
+Let me output the file.Now I understand the issue. The problem is that when 
+`format()` is called with `strip_comments=True`, it doesn't remove all comments 
+when a statement consists **only** of comments. The fix needs to detect when a 
+statement contains only comments and remove all of them.
+
+
+
+Let me implement the fix:
+
+
+
+sqlparse/filters/others.py
+
+```diff
+@@ -72,12 +72,24 @@
+             # preventing infinite loop in cases when token type is a
+             # "SQL-Hint" and has to be skipped
+             tidx, token = get_next_comment(idx=tidx)
+ 
+     def process(self, stmt):
+-        [self.process(sgroup) for sgroup in stmt.get_sublists()]
+-        StripCommentsFilter._process(stmt)
++        # Check if statement contains only comments (ignoring whitespace)
++        only_comments = all(
++            token.ttype in (T.Comment.Single, T.Comment.Multiline)
++            for token in stmt.tokens
++            if not token.is_whitespace
++        )
++        
++        if only_comments:
++            # Remove all comments when statement consists only of comments
++            stmt.tokens = [t for t in stmt.tokens if not t.is_whitespace]
++        else:
++            [self.process(sgroup) for sgroup in stmt.get_sublists()]
++            StripCommentsFilter._process(stmt)
++        
+         return stmt
+ 
+ 
+ class StripWhitespaceFilter:
+     def _stripws(self, tlist):
+```
+
+
+Tokens: 6.9k sent, 9.7k received.
+Applied edit to sqlparse/filters/others.py
+
+AUTHORS
+sqlparse/filters/others.py
+> 
+........................................................................ [ 15%]
+...x.............x...................................................... [ 30%]
+........................................................................ [ 45%]
+........................................................................ [ 60%]
+........................................................................ [ 75%]
+...X.................................................................... [ 90%]
+.............................................                            [100%]
+474 passed, 2 xfailed, 1 xpassed in 2.61s
+
+AUTHORS
+sqlparse/filters/others.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 

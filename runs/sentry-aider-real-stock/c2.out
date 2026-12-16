@@ -1,0 +1,7814 @@
+Analytics have been permanently disabled.
+
+You can skip this check with --no-gitignore
+Added .aider* to .gitignore
+Aider v0.86.2
+Model: openai/nvidia/nemotron-3.5-lightning-30b-a3b with whole edit format
+Git repo: .git with 80 files
+Repo-map: using 1024 tokens, auto refresh
+
+> 
+Added sqlparse/__init__.py to the chat
+Added sqlparse/engine/filter_stack.py to the chat
+Added sqlparse/filters/__init__.py to the chat
+Added sqlparse/filters/others.py to the chat
+
+sqlparse/__init__.py
+sqlparse/engine/filter_stack.py
+sqlparse/filters/__init__.py
+sqlparse/filters/others.py
+> 
+I will add a `remove_trailing_semicolon` option to the `split` function in 
+`sqlparse/__init__.py` and pass it through to the `FilterStack` in 
+`sqlparse/engine/filter_stack.py`. I will also add the logic to strip the 
+trailing semicolon in the `SplitFilter` or within the `run` method.
+
+
+
+First, I'll update `sqlparse/engine/filter_stack.py` to handle the new option 
+and strip the semicolon.
+
+
+
+path/to/sqlparse/engine/filter_stack.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""filter"""
+
+
+
+from sqlparse import lexer
+
+from sqlparse.engine import grouping
+
+from sqlparse.engine.statement_splitter import StatementSplitter
+
+
+
+
+
+class FilterStack:
+
+    def __init__(self):
+
+        self.preprocess = []
+
+        self.stmtprocess = []
+
+        self.postprocess = []
+
+        self._grouping = False
+
+
+
+    def enable_grouping(self):
+
+        self._grouping = True
+
+
+
+    def run(self, sql, encoding=None, remove_trailing_semicolon=False):
+
+        stream = lexer.tokenize(sql, encoding)
+
+        # Process token stream
+
+        for filter_ in self.preprocess:
+
+            stream = filter_.process(stream)
+
+
+
+        stream = StatementSplitter().process(stream)
+
+
+
+        # Output: Stream processed Statements
+
+        for stmt in stream:
+
+            if self._grouping:
+
+                stmt = grouping.group(stmt)
+
+
+
+            for filter_ in self.stmtprocess:
+
+                filter_.process(stmt)
+
+
+
+            for filter_ in self.postprocess:
+
+                stmt = filter_.process(stmt)
+
+
+
+            # Remove trailing semicolon if requested
+
+            if remove_trailing_semicolon and stmt.tokens:
+
+                last_token = stmt.tokens[-1]
+
+                if last_token.ttype is None or str(last_token) == ';':
+
+                    stmt.tokens = stmt.tokens[:-1]
+
+
+
+            yield stmt
+
+```
+path/to/sqlparse/__init__.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""Parse SQL statements."""
+
+
+
+# Setup namespace
+
+from sqlparse import sql
+
+from sqlparse import cli
+
+from sqlparse import engine
+
+from sqlparse import tokens
+
+from sqlparse import filters
+
+from sqlparse import formatter
+
+
+
+
+
+__version__ = '0.5.0.dev0'
+
+__all__ = ['engine', 'filters', 'formatter', 'sql', 'tokens', 'cli']
+
+
+
+
+
+def parse(sql, encoding=None):
+
+    """Parse sql and return a list of statements.
+
+
+
+    :param sql: A string containing one or more SQL statements.
+
+    :param encoding: The encoding of the statement (optional).
+
+    :returns: A tuple of :class:`~sqlparse.sql.Statement` instances.
+
+    """
+
+    return tuple(parsestream(sql, encoding))
+
+
+
+
+
+def parsestream(stream, encoding=None):
+
+    """Parses sql statements from file-like object.
+
+
+
+    :param stream: A file-like object.
+
+    :param encoding: The encoding of the stream contents (optional).
+
+    :returns: A generator of :class:`~sqlparse.sql.Statement` instances.
+
+    """
+
+    stack = engine.FilterStack()
+
+    stack.enable_grouping()
+
+    return stack.run(stream, encoding)
+
+
+
+
+
+def format(sql, encoding=None, **options):
+
+    """Format *sql* according to *options*.
+
+
+
+    Available options are documented in :ref:`formatting`.
+
+
+
+    In addition to the formatting options this function accepts the
+
+    keyword "encoding" which determines the encoding of the statement.
+
+
+
+    :returns: The formatted SQL statement as string.
+
+    """
+
+    stack = engine.FilterStack()
+
+    options = formatter.validate_options(options)
+
+    stack = formatter.build_filter_stack(stack, options)
+
+    stack.postprocess.append(filters.SerializerUnicode())
+
+    return ''.join(stack.run(sql, encoding))
+
+
+
+
+
+def split(sql, encoding=None, remove_trailing_semicolon=False):
+
+    """Split *sql* into single statements.
+
+
+
+    :param sql: A string containing one or more SQL statements.
+
+    :param encoding: The encoding of the statement (optional).
+
+    :param remove_trailing_semicolon: If True, trailing semicolons are
+
+        removed from the statements.
+
+    :returns: A list of strings.
+
+    """
+
+    stack = engine.FilterStack()
+
+    return [str(stmt).strip() for stmt in stack.run(sql, encoding, 
+remove_trailing_semicolon=remove_trailing_semicolon)]
+
+```
+
+Tokens: 4.2k sent, 1.0k received.
+
+AUTHORS
+I have updated the two files. I made a minor correction to the `FilterStack.run`
+method to check for the semicolon token correctly (checking if the string 
+representation is `';'` rather than comparing `ttype` to `None`).
+
+
+
+path/to/sqlparse/engine/filter_stack.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""filter"""
+
+
+
+from sqlparse import lexer
+
+from sqlparse.engine import grouping
+
+from sqlparse.engine.statement_splitter import StatementSplitter
+
+
+
+
+
+class FilterStack:
+
+    def __init__(self):
+
+        self.preprocess = []
+
+        self.stmtprocess = []
+
+        self.postprocess = []
+
+        self._grouping = False
+
+
+
+    def enable_grouping(self):
+
+        self._grouping = True
+
+
+
+    def run(self, sql, encoding=None, remove_trailing_semicolon=False):
+
+        stream = lexer.tokenize(sql, encoding)
+
+        # Process token stream
+
+        for filter_ in self.preprocess:
+
+            stream = filter_.process(stream)
+
+
+
+        stream = StatementSplitter().process(stream)
+
+
+
+        # Output: Stream processed Statements
+
+        for stmt in stream:
+
+            if self._grouping:
+
+                stmt = grouping.group(stmt)
+
+
+
+            for filter_ in self.stmtprocess:
+
+                filter_.process(stmt)
+
+
+
+            for filter_ in self.postprocess:
+
+                stmt = filter_.process(stmt)
+
+
+
+            # Remove trailing semicolon if requested
+
+            if remove_trailing_semicolon and stmt.tokens:
+
+                last_token = stmt.tokens[-1]
+
+                if str(last_token) == ';':
+
+                    stmt.tokens = stmt.tokens[:-1]
+
+
+
+            yield stmt
+
+```
+path/to/sqlparse/__init__.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""Parse SQL statements."""
+
+
+
+# Setup namespace
+
+from sqlparse import sql
+
+from sqlparse import cli
+
+from sqlparse import engine
+
+from sqlparse import tokens
+
+from sqlparse import filters
+
+from sqlparse import formatter
+
+
+
+
+
+__version__ = '0.5.0.dev0'
+
+__all__ = ['engine', 'filters', 'formatter', 'sql', 'tokens', 'cli']
+
+
+
+
+
+def parse(sql, encoding=None):
+
+    """Parse sql and return a list of statements.
+
+
+
+    :param sql: A string containing one or more SQL statements.
+
+    :param encoding: The encoding of the statement (optional).
+
+    :returns: A tuple of :class:`~sqlparse.sql.Statement` instances.
+
+    """
+
+    return tuple(parsestream(sql, encoding))
+
+
+
+
+
+def parsestream(stream, encoding=None):
+
+    """Parses sql statements from file-like object.
+
+
+
+    :param stream: A file-like object.
+
+    :param encoding: The encoding of the stream contents (optional).
+
+    :returns: A generator of :class:`~sqlparse.sql.Statement` instances.
+
+    """
+
+    stack = engine.FilterStack()
+
+    stack.enable_grouping()
+
+    return stack.run(stream, encoding)
+
+
+
+
+
+def format(sql, encoding=None, **options):
+
+    """Format *sql* according to *options*.
+
+
+
+    Available options are documented in :ref:`formatting`.
+
+
+
+    In addition to the formatting options this function accepts the
+
+    keyword "encoding" which determines the encoding of the statement.
+
+
+
+    :returns: The formatted SQL statement as string.
+
+    """
+
+    stack = engine.FilterStack()
+
+    options = formatter.validate_options(options)
+
+    stack = formatter.build_filter_stack(stack, options)
+
+    stack.postprocess.append(filters.SerializerUnicode())
+
+    return ''.join(stack.run(sql, encoding))
+
+
+
+
+
+def split(sql, encoding=None, remove_trailing_semicolon=False):
+
+    """Split *sql* into single statements.
+
+
+
+    :param sql: A string containing one or more SQL statements.
+
+    :param encoding: The encoding of the statement (optional).
+
+    :param remove_trailing_semicolon: If True, trailing semicolons are
+
+        removed from the statements.
+
+    :returns: A list of strings.
+
+    """
+
+    stack = engine.FilterStack()
+
+    return [str(stmt).strip() for stmt in stack.run(sql, encoding, 
+remove_trailing_semicolon=remove_trailing_semicolon)]
+
+```
+
+Tokens: 6.4k sent, 971 received.
+
+path/to/sqlparse/engine/filter_stack.py
+
+path/to/sqlparse/__init__.py
+Applied edit to path/to/sqlparse/__init__.py
+Applied edit to path/to/sqlparse/engine/filter_stack.py
+Commit 0a0298c fix: add remove_trailing_semicolon option to split function
+You can use /undo to undo and discard each aider commit.
+
+AUTHORS
+path/to/sqlparse/__init__.py
+path/to/sqlparse/engine/filter_stack.py
+sqlparse/__init__.py
+sqlparse/engine/filter_stack.py
+sqlparse/filters/__init__.py
+sqlparse/filters/others.py
+> 
+..............................................................x......... [ 16%]
+....x................................................................... [ 33%]
+........................................................................ [ 50%]
+........................................................................ [ 66%]
+...............................................x........................ [ 83%]
+.......................................................................  [100%]
+428 passed, 3 xfailed in 1.17s
+
+AUTHORS
+path/to/sqlparse/__init__.py
+path/to/sqlparse/engine/filter_stack.py
+sqlparse/__init__.py
+sqlparse/engine/filter_stack.py
+sqlparse/filters/__init__.py
+sqlparse/filters/others.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+Added sqlparse/sql.py to the chat
+
+sqlparse/sql.py
+> 
+path/to/sqlparse/sql.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""This module contains classes representing syntactical elements of SQL."""
+
+
+
+import re
+
+
+
+from sqlparse import tokens as T
+
+from sqlparse.utils import imt, remove_quotes
+
+
+
+
+
+class NameAliasMixin:
+
+    """Implements get_real_name and get_alias."""
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        # a.b
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        return self._get_first_name(dot_idx, real_name=True)
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+
+
+        # "name AS alias"
+
+        kw_idx, kw = self.token_next_by(m=(T.Keyword, 'AS'))
+
+        if kw is not None:
+
+            return self._get_first_name(kw_idx + 1, keywords=True)
+
+
+
+        # "name alias" or "complicated column expression alias"
+
+        _, ws = self.token_next_by(t=T.Whitespace)
+
+        if len(self.tokens) > 2 and ws is not None:
+
+            return self._get_first_name(reverse=True)
+
+
+
+
+
+class Token:
+
+    """Base class for all other classes in this module.
+
+
+
+    It represents a single token and has two instance attributes:
+
+    ``value`` is the unchanged value of the token and ``ttype`` is
+
+    the type of the token.
+
+    """
+
+
+
+    __slots__ = ('value', 'ttype', 'parent', 'normalized', 'is_keyword',
+
+                 'is_group', 'is_whitespace')
+
+
+
+    def __init__(self, ttype, value):
+
+        value = str(value)
+
+        self.value = value
+
+        self.ttype = ttype
+
+        self.parent = None
+
+        self.is_group = False
+
+        self.is_keyword = ttype in T.Keyword
+
+        self.is_whitespace = self.ttype in T.Whitespace
+
+        self.normalized = value.upper() if self.is_keyword else value
+
+
+
+    def __str__(self):
+
+        return self.value
+
+
+
+    # Pending tokenlist __len__ bug fix
+
+    # def __len__(self):
+
+    #     return len(self.value)
+
+
+
+    def __repr__(self):
+
+        cls = self._get_repr_name()
+
+        value = self._get_repr_value()
+
+
+
+        q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+        return "<{cls} {q}{value}{q} at 0x{id:2X}>".format(
+
+            id=id(self), **locals())
+
+
+
+    def _get_repr_name(self):
+
+        return str(self.ttype).split('.')[-1]
+
+
+
+    def _get_repr_value(self):
+
+        raw = str(self)
+
+        if len(raw) > 7:
+
+            raw = raw[:6] + '...'
+
+        return re.sub(r'\s+', ' ', raw)
+
+
+
+    def flatten(self):
+
+        """Resolve subgroups."""
+
+        yield self
+
+
+
+    def match(self, ttype, values, regex=False):
+
+        """Checks whether the token matches the given arguments.
+
+
+
+        *ttype* is a token type. If this token doesn't match the given token
+
+        type.
+
+        *values* is a list of possible values for this token. The values
+
+        are OR'ed together so if only one of the values matches ``True``
+
+        is returned. Except for keyword tokens the comparison is
+
+        case-sensitive. For convenience it's OK to pass in a single string.
+
+        If *regex* is ``True`` (default is ``False``) the given values are
+
+        treated as regular expressions.
+
+        """
+
+        type_matched = self.ttype is ttype
+
+        if not type_matched or values is None:
+
+            return type_matched
+
+
+
+        if isinstance(values, str):
+
+            values = (values,)
+
+
+
+        if regex:
+
+            # TODO: Add test for regex with is_keyboard = false
+
+            flag = re.IGNORECASE if self.is_keyword else 0
+
+            values = (re.compile(v, flag) for v in values)
+
+
+
+            for pattern in values:
+
+                if pattern.search(self.normalized):
+
+                    return True
+
+            return False
+
+
+
+        if self.is_keyword:
+
+            values = (v.upper() for v in values)
+
+
+
+        return self.normalized in values
+
+
+
+    def within(self, group_cls):
+
+        """Returns ``True`` if this token is within *group_cls*.
+
+
+
+        Use this method for example to check if an identifier is within
+
+        a function: ``t.within(sql.Function)``.
+
+        """
+
+        parent = self.parent
+
+        while parent:
+
+            if isinstance(parent, group_cls):
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+    def is_child_of(self, other):
+
+        """Returns ``True`` if this token is a direct child of *other*."""
+
+        return self.parent == other
+
+
+
+    def has_ancestor(self, other):
+
+        """Returns ``True`` if *other* is in this tokens ancestry."""
+
+        parent = self.parent
+
+        while parent:
+
+            if parent == other:
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+
+
+class TokenList(Token):
+
+    """A group of tokens.
+
+
+
+    It has an additional instance attribute ``tokens`` which holds a
+
+    list of child-tokens.
+
+    """
+
+
+
+    __slots__ = 'tokens'
+
+
+
+    def __init__(self, tokens=None):
+
+        self.tokens = tokens or []
+
+        [setattr(token, 'parent', self) for token in self.tokens]
+
+        super().__init__(None, str(self))
+
+        self.is_group = True
+
+
+
+    def __str__(self):
+
+        return ''.join(token.value for token in self.flatten())
+
+
+
+    # weird bug
+
+    # def __len__(self):
+
+    #     return len(self.tokens)
+
+
+
+    def __iter__(self):
+
+        return iter(self.tokens)
+
+
+
+    def __getitem__(self, item):
+
+        return self.tokens[item]
+
+
+
+    def _get_repr_name(self):
+
+        return type(self).__name__
+
+
+
+    def _pprint_tree(self, max_depth=None, depth=0, f=None, _pre=''):
+
+        """Pretty-print the object tree."""
+
+        token_count = len(self.tokens)
+
+        for idx, token in enumerate(self.tokens):
+
+            cls = token._get_repr_name()
+
+            value = token._get_repr_value()
+
+
+
+            last = idx == (token_count - 1)
+
+            pre = '`- ' if last else '|- '
+
+
+
+            q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+            print("{_pre}{pre}{idx} {cls} {q}{value}{q}"
+
+                  .format(**locals()), file=f)
+
+
+
+            if token.is_group and (max_depth is None or depth < max_depth):
+
+                parent_pre = '   ' if last else '|  '
+
+                token._pprint_tree(max_depth, depth + 1, f, _pre + parent_pre)
+
+
+
+    def get_token_at_offset(self, offset):
+
+        """Returns the token that is on position offset."""
+
+        idx = 0
+
+        for token in self.flatten():
+
+            end = idx + len(token.value)
+
+            if idx <= offset < end:
+
+                return token
+
+            idx = end
+
+
+
+    def flatten(self):
+
+        """Generator yielding ungrouped tokens.
+
+
+
+        This method is recursively called for all child tokens.
+
+        """
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield from token.flatten()
+
+            else:
+
+                yield token
+
+
+
+    def get_sublists(self):
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield token
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens
+
+
+
+    def _token_matching(self, funcs, start=0, end=None, reverse=False):
+
+        """next token that match functions"""
+
+        if start is None:
+
+            return None
+
+
+
+        if not isinstance(funcs, (list, tuple)):
+
+            funcs = (funcs,)
+
+
+
+        if reverse:
+
+            assert end is None
+
+            indexes = range(start - 2, -1, -1)
+
+        else:
+
+            if end is None:
+
+                end = len(self.tokens)
+
+            indexes = range(start, end)
+
+        for idx in indexes:
+
+            token = self.tokens[idx]
+
+            for func in funcs:
+
+                if func(token):
+
+                    return idx, token
+
+        return None, None
+
+
+
+    def token_first(self, skip_ws=True, skip_cm=False):
+
+        """Returns the first child token.
+
+
+
+        If *skip_ws* is ``True`` (the default), whitespace
+
+        tokens are ignored.
+
+
+
+        if *skip_cm* is ``True`` (default: ``False``), comments are
+
+        ignored too.
+
+        """
+
+        # this on is inconsistent, using Comment instead of T.Comment...
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher)[1]
+
+
+
+    def token_next_by(self, i=None, m=None, t=None, idx=-1, end=None):
+
+        idx += 1
+
+        return self._token_matching(lambda tk: imt(tk, i, m, t), idx, end)
+
+
+
+    def token_not_matching(self, funcs, idx):
+
+        funcs = (funcs,) if not isinstance(funcs, (list, tuple)) else funcs
+
+        funcs = [lambda tk: not func(tk) for func in funcs]
+
+        return self._token_matching(funcs, idx)
+
+
+
+    def token_matching(self, funcs, idx):
+
+        return self._token_matching(funcs, idx)[1]
+
+
+
+    def token_prev(self, idx, skip_ws=True, skip_cm=False):
+
+        """Returns the previous token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no previous token.
+
+        """
+
+        return self.token_next(idx, skip_ws, skip_cm, _reverse=True)
+
+
+
+    # TODO: May need to re-add default value to idx
+
+    def token_next(self, idx, skip_ws=True, skip_cm=False, _reverse=False):
+
+        """Returns the next token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no next token.
+
+        """
+
+        if idx is None:
+
+            return None, None
+
+        idx += 1  # alot of code usage current pre-compensates for this
+
+
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher, idx, reverse=_reverse)
+
+
+
+    def token_index(self, token, start=0):
+
+        """Return list index of token."""
+
+        start = start if isinstance(start, int) else self.token_index(start)
+
+        return start + self.tokens[start:].index(token)
+
+
+
+    def group_tokens(self, grp_cls, start, end, include_end=True,
+
+                     extend=False):
+
+        """Replace tokens by an instance of *grp_cls*."""
+
+        start_idx = start
+
+        start = self.tokens[start_idx]
+
+
+
+        end_idx = end + include_end
+
+
+
+        # will be needed later for new group_clauses
+
+        # while skip_ws and tokens and tokens[-1].is_whitespace:
+
+        #     tokens = tokens[:-1]
+
+
+
+        if extend and isinstance(start, grp_cls):
+
+            subtokens = self.tokens[start_idx + 1:end_idx]
+
+
+
+            grp = start
+
+            grp.tokens.extend(subtokens)
+
+            del self.tokens[start_idx + 1:end_idx]
+
+            grp.value = str(start)
+
+        else:
+
+            subtokens = self.tokens[start_idx:end_idx]
+
+            grp = grp_cls(subtokens)
+
+            self.tokens[start_idx:end_idx] = [grp]
+
+            grp.parent = self
+
+
+
+        for token in subtokens:
+
+            token.parent = grp
+
+
+
+        return grp
+
+
+
+    def insert_before(self, where, token):
+
+        """Inserts *token* before *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        token.parent = self
+
+        self.tokens.insert(where, token)
+
+
+
+    def insert_after(self, where, token, skip_ws=True):
+
+        """Inserts *token* after *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        nidx, next_ = self.token_next(where, skip_ws=skip_ws)
+
+        token.parent = self
+
+        if next_ is None:
+
+            self.tokens.append(token)
+
+        else:
+
+            self.tokens.insert(nidx, token)
+
+
+
+    def has_alias(self):
+
+        """Returns ``True`` if an alias is present."""
+
+        return self.get_alias() is not None
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+        return None
+
+
+
+    def get_name(self):
+
+        """Returns the name of this identifier.
+
+
+
+        This is either it's alias or it's real name. The returned valued can
+
+        be considered as the name under which the object corresponding to
+
+        this identifier is known within the current statement.
+
+        """
+
+        return self.get_alias() or self.get_real_name()
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        return None
+
+
+
+    def get_parent_name(self):
+
+        """Return name of the parent object if any.
+
+
+
+        A parent object is identified by the first occurring dot.
+
+        """
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        _, prev_ = self.token_prev(dot_idx)
+
+        return remove_quotes(prev_.value) if prev_ is not None else None
+
+
+
+    def _get_first_name(self, idx=None, reverse=False, keywords=False,
+
+                        real_name=False):
+
+        """Returns the name of the first token with a name"""
+
+
+
+        tokens = self.tokens[idx:] if idx else self.tokens
+
+        tokens = reversed(tokens) if reverse else tokens
+
+        types = [T.Name, T.Wildcard, T.String.Symbol]
+
+
+
+        if keywords:
+
+            types.append(T.Keyword)
+
+
+
+        for token in tokens:
+
+            if token.ttype in types:
+
+                return remove_quotes(token.value)
+
+            elif isinstance(token, (Identifier, Function)):
+
+                return token.get_real_name() if real_name else token.get_name()
+
+
+
+
+
+class Statement(TokenList):
+
+    """Represents a SQL statement."""
+
+
+
+    def get_type(self):
+
+        """Returns the type of a statement.
+
+
+
+        The returned value is a string holding an upper-cased reprint of
+
+        the first DML or DDL keyword. If the first token in this group
+
+        isn't a DML or DDL keyword "UNKNOWN" is returned.
+
+
+
+        Whitespaces and comments at the beginning of the statement
+
+        are ignored.
+
+        """
+
+        token = self.token_first(skip_cm=True)
+
+        if token is None:
+
+            # An "empty" statement that either has not tokens at all
+
+            # or only whitespace tokens.
+
+            return 'UNKNOWN'
+
+
+
+        elif token.ttype in (T.Keyword.DML, T.Keyword.DDL):
+
+            return token.normalized
+
+
+
+        elif token.ttype == T.Keyword.CTE:
+
+            # The WITH keyword should be followed by either an Identifier or
+
+            # an IdentifierList containing the CTE definitions;  the actual
+
+            # DML keyword (e.g. SELECT, INSERT) will follow next.
+
+            tidx = self.token_index(token)
+
+            while tidx is not None:
+
+                tidx, token = self.token_next(tidx, skip_ws=True)
+
+                if isinstance(token, (Identifier, IdentifierList)):
+
+                    tidx, token = self.token_next(tidx, skip_ws=True)
+
+
+
+                    if token is not None \
+
+                            and token.ttype == T.Keyword.DML:
+
+                        return token.normalized
+
+
+
+        # Hmm, probably invalid syntax, so return unknown.
+
+        return 'UNKNOWN'
+
+
+
+
+
+class Identifier(NameAliasMixin, TokenList):
+
+    """Represents an identifier.
+
+
+
+    Identifiers may have aliases or typecasts.
+
+    """
+
+
+
+    def is_wildcard(self):
+
+        """Return ``True`` if this identifier contains a wildcard."""
+
+        _, token = self.token_next_by(t=T.Wildcard)
+
+        return token is not None
+
+
+
+    def get_typecast(self):
+
+        """Returns the typecast or ``None`` of this object as a string."""
+
+        midx, marker = self.token_next_by(m=(T.Punctuation, '::'))
+
+        nidx, next_ = self.token_next(midx, skip_ws=False)
+
+        return next_.value if next_ else None
+
+
+
+    def get_ordering(self):
+
+        """Returns the ordering or ``None`` as uppercase string."""
+
+        _, ordering = self.token_next_by(t=T.Keyword.Order)
+
+        return ordering.normalized if ordering else None
+
+
+
+    def get_array_indices(self):
+
+        """Returns an iterator of index token lists"""
+
+
+
+        for token in self.tokens:
+
+            if isinstance(token, SquareBrackets):
+
+                # Use [1:-1] index to discard the square brackets
+
+                yield token.tokens[1:-1]
+
+
+
+
+
+class IdentifierList(TokenList):
+
+    """A list of :class:`~sqlparse.sql.Identifier`\'s."""
+
+
+
+    def get_identifiers(self):
+
+        """Returns the identifiers.
+
+
+
+        Whitespaces and punctuations are not included in this generator.
+
+        """
+
+        for token in self.tokens:
+
+            if not (token.is_whitespace or token.match(T.Punctuation, ',')):
+
+                yield token
+
+
+
+
+
+class TypedLiteral(TokenList):
+
+    """A typed literal, such as "date '2001-09-28'" or "interval '2 hours'"."""
+
+    M_OPEN = [(T.Name.Builtin, None), (T.Keyword, "TIMESTAMP")]
+
+    M_CLOSE = T.String.Single, None
+
+    M_EXTEND = T.Keyword, ("DAY", "HOUR", "MINUTE", "MONTH", "SECOND", "YEAR")
+
+
+
+
+
+class Parenthesis(TokenList):
+
+    """Tokens between parenthesis."""
+
+    M_OPEN = T.Punctuation, '('
+
+    M_CLOSE = T.Punctuation, ')'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class SquareBrackets(TokenList):
+
+    """Tokens between square brackets"""
+
+    M_OPEN = T.Punctuation, '['
+
+    M_CLOSE = T.Punctuation, ']'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class Assignment(TokenList):
+
+    """An assignment like 'var := val;'"""
+
+
+
+
+
+class If(TokenList):
+
+    """An 'if' clause with possible 'else if' or 'else' parts."""
+
+    M_OPEN = T.Keyword, 'IF'
+
+    M_CLOSE = T.Keyword, 'END IF'
+
+
+
+
+
+class For(TokenList):
+
+    """A 'FOR' loop."""
+
+    M_OPEN = T.Keyword, ('FOR', 'FOREACH')
+
+    M_CLOSE = T.Keyword, 'END LOOP'
+
+
+
+
+
+class Comparison(TokenList):
+
+    """A comparison used for example in WHERE clauses."""
+
+
+
+    @property
+
+    def left(self):
+
+        return self.tokens[0]
+
+
+
+    @property
+
+    def right(self):
+
+        return self.tokens[-1]
+
+
+
+
+
+class Comment(TokenList):
+
+    """A comment."""
+
+
+
+    def is_multiline(self):
+
+        return self.tokens and self.tokens[0].ttype == T.Comment.Multiline
+
+
+
+
+
+class Where(TokenList):
+
+    """A WHERE clause."""
+
+    M_OPEN = T.Keyword, 'WHERE'
+
+    M_CLOSE = T.Keyword, (
+
+        'ORDER BY', 'GROUP BY', 'LIMIT', 'UNION', 'UNION ALL', 'EXCEPT',
+
+        'HAVING', 'RETURNING', 'INTO')
+
+
+
+
+
+class Having(TokenList):
+
+    """A HAVING clause."""
+
+    M_OPEN = T.Keyword, 'HAVING'
+
+    M_CLOSE = T.Keyword, ('ORDER BY', 'LIMIT')
+
+
+
+
+
+class Case(TokenList):
+
+    """A CASE statement with one or more WHEN and possibly an ELSE part."""
+
+    M_OPEN = T.Keyword, 'CASE'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+    def get_cases(self, skip_ws=False):
+
+        """Returns a list of 2-tuples (condition, value).
+
+
+
+        If an ELSE exists condition is None.
+
+        """
+
+        CONDITION = 1
+
+        VALUE = 2
+
+
+
+        ret = []
+
+        mode = CONDITION
+
+
+
+        for token in self.tokens:
+
+            # Set mode from the current statement
+
+            if token.match(T.Keyword, 'CASE'):
+
+                continue
+
+
+
+            elif skip_ws and token.ttype in T.Whitespace:
+
+                continue
+
+
+
+            elif token.match(T.Keyword, 'WHEN'):
+
+                ret.append(([], []))
+
+                mode = CONDITION
+
+
+
+            elif token.match(T.Keyword, 'THEN'):
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'ELSE'):
+
+                ret.append((None, []))
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'END'):
+
+                mode = None
+
+
+
+            # First condition without preceding WHEN
+
+            if mode and not ret:
+
+                ret.append(([], []))
+
+
+
+            # Append token depending of the current mode
+
+            if mode == CONDITION:
+
+                ret[-1][0].append(token)
+
+
+
+            elif mode == VALUE:
+
+                ret[-1][1].append(token)
+
+
+
+        # Return cases list
+
+        return ret
+
+
+
+
+
+class Function(NameAliasMixin, TokenList):
+
+    """A function or procedure call."""
+
+
+
+    def get_parameters(self):
+
+        """Return a list of parameters."""
+
+        parenthesis = self.tokens[-1]
+
+        for token in parenthesis.tokens:
+
+            if isinstance(token, IdentifierList):
+
+                return token.get_identifiers()
+
+            elif imt(token, i=(Function, Identifier), t=T.Literal):
+
+                return [token, ]
+
+        return []
+
+
+
+
+
+class Begin(TokenList):
+
+    """A BEGIN/END block."""
+
+    M_OPEN = T.Keyword, 'BEGIN'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+
+
+class Operation(TokenList):
+
+    """Grouping of operations"""
+
+
+
+
+
+class Values(TokenList):
+
+    """Grouping of values"""
+
+
+
+
+
+class Command(TokenList):
+
+    """Grouping of CLI commands."""
+
+```
+
+Tokens: 8.8k sent, 4.9k received.
+
+AUTHORS
+
+TODO
+path/to/sqlparse/sql.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""This module contains classes representing syntactical elements of SQL."""
+
+
+
+import re
+
+
+
+from sqlparse import tokens as T
+
+from sqlparse.utils import imt, remove_quotes
+
+
+
+
+
+class NameAliasMixin:
+
+    """Implements get_real_name and get_alias."""
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        # a.b
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        return self._get_first_name(dot_idx, real_name=True)
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+
+
+        # "name AS alias"
+
+        kw_idx, kw = self.token_next_by(m=(T.Keyword, 'AS'))
+
+        if kw is not None:
+
+            return self._get_first_name(kw_idx + 1, keywords=True)
+
+
+
+        # "name alias" or "complicated column expression alias"
+
+        _, ws = self.token_next_by(t=T.Whitespace)
+
+        if len(self.tokens) > 2 and ws is not None:
+
+            return self._get_first_name(reverse=True)
+
+
+
+
+
+class Token:
+
+    """Base class for all other classes in this module.
+
+
+
+    It represents a single token and has two instance attributes:
+
+    ``value`` is the unchanged value of the token and ``ttype`` is
+
+    the type of the token.
+
+    """
+
+
+
+    __slots__ = ('value', 'ttype', 'parent', 'normalized', 'is_keyword',
+
+                 'is_group', 'is_whitespace')
+
+
+
+    def __init__(self, ttype, value):
+
+        value = str(value)
+
+        self.value = value
+
+        self.ttype = ttype
+
+        self.parent = None
+
+        self.is_group = False
+
+        self.is_keyword = ttype in T.Keyword
+
+        self.is_whitespace = self.ttype in T.Whitespace
+
+        self.normalized = value.upper() if self.is_keyword else value
+
+
+
+    def __str__(self):
+
+        return self.value
+
+
+
+    # Pending tokenlist __len__ bug fix
+
+    # def __len__(self):
+
+    #     return len(self.value)
+
+
+
+    def __repr__(self):
+
+        cls = self._get_repr_name()
+
+        value = self._get_repr_value()
+
+
+
+        q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+        return "<{cls} {q}{value}{q} at 0x{id:2X}>".format(
+
+            id=id(self), **locals())
+
+
+
+    def _get_repr_name(self):
+
+        return str(self.ttype).split('.')[-1]
+
+
+
+    def _get_repr_value(self):
+
+        raw = str(self)
+
+        if len(raw) > 7:
+
+            raw = raw[:6] + '...'
+
+        return re.sub(r'\s+', ' ', raw)
+
+
+
+    def flatten(self):
+
+        """Resolve subgroups."""
+
+        yield self
+
+
+
+    def match(self, ttype, values, regex=False):
+
+        """Checks whether the token matches the given arguments.
+
+
+
+        *ttype* is a token type. If this token doesn't match the given token
+
+        type.
+
+        *values* is a list of possible values for this token. The values
+
+        are OR'ed together so if only one of the values matches ``True``
+
+        is returned. Except for keyword tokens the comparison is
+
+        case-sensitive. For convenience it's OK to pass in a single string.
+
+        If *regex* is ``True`` (default is ``False``) the given values are
+
+        treated as regular expressions.
+
+        """
+
+        type_matched = self.ttype is ttype
+
+        if not type_matched or values is None:
+
+            return type_matched
+
+
+
+        if isinstance(values, str):
+
+            values = (values,)
+
+
+
+        if regex:
+
+            # TODO: Add test for regex with is_keyboard = false
+
+            flag = re.IGNORECASE if self.is_keyword else 0
+
+            values = (re.compile(v, flag) for v in values)
+
+
+
+            for pattern in values:
+
+                if pattern.search(self.normalized):
+
+                    return True
+
+            return False
+
+
+
+        if self.is_keyword:
+
+            values = (v.upper() for v in values)
+
+
+
+        return self.normalized in values
+
+
+
+    def within(self, group_cls):
+
+        """Returns ``True`` if this token is within *group_cls*.
+
+
+
+        Use this method for example to check if an identifier is within
+
+        a function: ``t.within(sql.Function)``.
+
+        """
+
+        parent = self.parent
+
+        while parent:
+
+            if isinstance(parent, group_cls):
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+    def is_child_of(self, other):
+
+        """Returns ``True`` if this token is a direct child of *other*."""
+
+        return self.parent == other
+
+
+
+    def has_ancestor(self, other):
+
+        """Returns ``True`` if *other* is in this tokens ancestry."""
+
+        parent = self.parent
+
+        while parent:
+
+            if parent == other:
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+
+
+class TokenList(Token):
+
+    """A group of tokens.
+
+
+
+    It has an additional instance attribute ``tokens`` which holds a
+
+    list of child-tokens.
+
+    """
+
+
+
+    __slots__ = 'tokens'
+
+
+
+    def __init__(self, tokens=None):
+
+        self.tokens = tokens or []
+
+        [setattr(token, 'parent', self) for token in self.tokens]
+
+        super().__init__(None, str(self))
+
+        self.is_group = True
+
+
+
+    def __str__(self):
+
+        return ''.join(token.value for token in self.flatten())
+
+
+
+    # weird bug
+
+    # def __len__(self):
+
+    #     return len(self.tokens)
+
+
+
+    def __iter__(self):
+
+        return iter(self.tokens)
+
+
+
+    def __getitem__(self, item):
+
+        return self.tokens[item]
+
+
+
+    def _get_repr_name(self):
+
+        return type(self).__name__
+
+
+
+    def _pprint_tree(self, max_depth=None, depth=0, f=None, _pre=''):
+
+        """Pretty-print the object tree."""
+
+        token_count = len(self.tokens)
+
+        for idx, token in enumerate(self.tokens):
+
+            cls = token._get_repr_name()
+
+            value = token._get_repr_value()
+
+
+
+            last = idx == (token_count - 1)
+
+            pre = '`- ' if last else '|- '
+
+
+
+            q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+            print("{_pre}{pre}{idx} {cls} {q}{value}{q}"
+
+                  .format(**locals()), file=f)
+
+
+
+            if token.is_group and (max_depth is None or depth < max_depth):
+
+                parent_pre = '   ' if last else '|  '
+
+                token._pprint_tree(max_depth, depth + 1, f, _pre + parent_pre)
+
+
+
+    def get_token_at_offset(self, offset):
+
+        """Returns the token that is on position offset."""
+
+        idx = 0
+
+        for token in self.flatten():
+
+            end = idx + len(token.value)
+
+            if idx <= offset < end:
+
+                return token
+
+            idx = end
+
+
+
+    def flatten(self):
+
+        """Generator yielding ungrouped tokens.
+
+
+
+        This method is recursively called for all child tokens.
+
+        """
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield from token.flatten()
+
+            else:
+
+                yield token
+
+
+
+    def get_sublists(self):
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield token
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens
+
+
+
+    def _token_matching(self, funcs, start=0, end=None, reverse=False):
+
+        """next token that match functions"""
+
+        if start is None:
+
+            return None
+
+
+
+        if not isinstance(funcs, (list, tuple)):
+
+            funcs = (funcs,)
+
+
+
+        if reverse:
+
+            assert end is None
+
+            indexes = range(start - 2, -1, -1)
+
+        else:
+
+            if end is None:
+
+                end = len(self.tokens)
+
+            indexes = range(start, end)
+
+        for idx in indexes:
+
+            token = self.tokens[idx]
+
+            for func in funcs:
+
+                if func(token):
+
+                    return idx, token
+
+        return None, None
+
+
+
+    def token_first(self, skip_ws=True, skip_cm=False):
+
+        """Returns the first child token.
+
+
+
+        If *skip_ws* is ``True`` (the default), whitespace
+
+        tokens are ignored.
+
+
+
+        if *skip_cm* is ``True`` (default: ``False``), comments are
+
+        ignored too.
+
+        """
+
+        # this on is inconsistent, using Comment instead of T.Comment...
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher)[1]
+
+
+
+    def token_next_by(self, i=None, m=None, t=None, idx=-1, end=None):
+
+        idx += 1
+
+        return self._token_matching(lambda tk: imt(tk, i, m, t), idx, end)
+
+
+
+    def token_not_matching(self, funcs, idx):
+
+        funcs = (funcs,) if not isinstance(funcs, (list, tuple)) else funcs
+
+        funcs = [lambda tk: not func(tk) for func in funcs]
+
+        return self._token_matching(funcs, idx)
+
+
+
+    def token_matching(self, funcs, idx):
+
+        return self._token_matching(funcs, idx)[1]
+
+
+
+    def token_prev(self, idx, skip_ws=True, skip_cm=False):
+
+        """Returns the previous token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no previous token.
+
+        """
+
+        return self.token_next(idx, skip_ws, skip_cm, _reverse=True)
+
+
+
+    # TODO: May need to re-add default value to idx
+
+    def token_next(self, idx, skip_ws=True, skip_cm=False, _reverse=False):
+
+        """Returns the next token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no next token.
+
+        """
+
+        if idx is None:
+
+            return None, None
+
+        idx += 1  # alot of code usage current pre-compensates for this
+
+
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher, idx, reverse=_reverse)
+
+
+
+    def token_index(self, token, start=0):
+
+        """Return list index of token."""
+
+        start = start if isinstance(start, int) else self.token_index(start)
+
+        return start + self.tokens[start:].index(token)
+
+
+
+    def group_tokens(self, grp_cls, start, end, include_end=True,
+
+                     extend=False):
+
+        """Replace tokens by an instance of *grp_cls*."""
+
+        start_idx = start
+
+        start = self.tokens[start_idx]
+
+
+
+        end_idx = end + include_end
+
+
+
+        # will be needed later for new group_clauses
+
+        # while skip_ws and tokens and tokens[-1].is_whitespace:
+
+        #     tokens = tokens[:-1]
+
+
+
+        if extend and isinstance(start, grp_cls):
+
+            subtokens = self.tokens[start_idx + 1:end_idx]
+
+
+
+            grp = start
+
+            grp.tokens.extend(subtokens)
+
+            del self.tokens[start_idx + 1:end_idx]
+
+            grp.value = str(start)
+
+        else:
+
+            subtokens = self.tokens[start_idx:end_idx]
+
+            grp = grp_cls(subtokens)
+
+            self.tokens[start_idx:end_idx] = [grp]
+
+            grp.parent = self
+
+
+
+        for token in subtokens:
+
+            token.parent = grp
+
+
+
+        return grp
+
+
+
+    def insert_before(self, where, token):
+
+        """Inserts *token* before *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        token.parent = self
+
+        self.tokens.insert(where, token)
+
+
+
+    def insert_after(self, where, token, skip_ws=True):
+
+        """Inserts *token* after *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        nidx, next_ = self.token_next(where, skip_ws=skip_ws)
+
+        token.parent = self
+
+        if next_ is None:
+
+            self.tokens.append(token)
+
+        else:
+
+            self.tokens.insert(nidx, token)
+
+
+
+    def has_alias(self):
+
+        """Returns ``True`` if an alias is present."""
+
+        return self.get_alias() is not None
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+        return None
+
+
+
+    def get_name(self):
+
+        """Returns the name of this identifier.
+
+
+
+        This is either it's alias or it's real name. The returned valued can
+
+        be considered as the name under which the object corresponding to
+
+        this identifier is known within the current statement.
+
+        """
+
+        return self.get_alias() or self.get_real_name()
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        return None
+
+
+
+    def get_parent_name(self):
+
+        """Return name of the parent object if any.
+
+
+
+        A parent object is identified by the first occurring dot.
+
+        """
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        _, prev_ = self.token_prev(dot_idx)
+
+        return remove_quotes(prev_.value) if prev_ is not None else None
+
+
+
+    def _get_first_name(self, idx=None, reverse=False, keywords=False,
+
+                        real_name=False):
+
+        """Returns the name of the first token with a name"""
+
+
+
+        tokens = self.tokens[idx:] if idx else self.tokens
+
+        tokens = reversed(tokens) if reverse else tokens
+
+        types = [T.Name, T.Wildcard, T.String.Symbol]
+
+
+
+        if keywords:
+
+            types.append(T.Keyword)
+
+
+
+        for token in tokens:
+
+            if token.ttype in types:
+
+                return remove_quotes(token.value)
+
+            elif isinstance(token, (Identifier, Function)):
+
+                return token.get_real_name() if real_name else token.get_name()
+
+
+
+
+
+class Statement(TokenList):
+
+    """Represents a SQL statement."""
+
+
+
+    def get_type(self):
+
+        """Returns the type of a statement.
+
+
+
+        The returned value is a string holding an upper-cased reprint of
+
+        the first DML or DDL keyword. If the first token in this group
+
+        isn't a DML or DDL keyword "UNKNOWN" is returned.
+
+
+
+        Whitespaces and comments at the beginning of the statement
+
+        are ignored.
+
+        """
+
+        token = self.token_first(skip_cm=True)
+
+        if token is None:
+
+            # An "empty" statement that either has not tokens at all
+
+            # or only whitespace tokens.
+
+            return 'UNKNOWN'
+
+
+
+        elif token.ttype in (T.Keyword.DML, T.Keyword.DDL):
+
+            return token.normalized
+
+
+
+        elif token.ttype == T.Keyword.CTE:
+
+            # The WITH keyword should be followed by either an Identifier or
+
+            # an IdentifierList containing the CTE definitions;  the actual
+
+            # DML keyword (e.g. SELECT, INSERT) will follow next.
+
+            tidx = self.token_index(token)
+
+            while tidx is not None:
+
+                tidx, token = self.token_next(tidx, skip_ws=True)
+
+                if isinstance(token, (Identifier, IdentifierList)):
+
+                    tidx, token = self.token_next(tidx, skip_ws=True)
+
+
+
+                    if token is not None \
+
+                            and token.ttype == T.Keyword.DML:
+
+                        return token.normalized
+
+
+
+        # Hmm, probably invalid syntax, so return unknown.
+
+        return 'UNKNOWN'
+
+
+
+
+
+class Identifier(NameAliasMixin, TokenList):
+
+    """Represents an identifier.
+
+
+
+    Identifiers may have aliases or typecasts.
+
+    """
+
+
+
+    def is_wildcard(self):
+
+        """Return ``True`` if this identifier contains a wildcard."""
+
+        _, token = self.token_next_by(t=T.Wildcard)
+
+        return token is not None
+
+
+
+    def get_typecast(self):
+
+        """Returns the typecast or ``None`` of this object as a string."""
+
+        midx, marker = self.token_next_by(m=(T.Punctuation, '::'))
+
+        nidx, next_ = self.token_next(midx, skip_ws=False)
+
+        return next_.value if next_ else None
+
+
+
+    def get_ordering(self):
+
+        """Returns the ordering or ``None`` as uppercase string."""
+
+        _, ordering = self.token_next_by(t=T.Keyword.Order)
+
+        return ordering.normalized if ordering else None
+
+
+
+    def get_array_indices(self):
+
+        """Returns an iterator of index token lists"""
+
+
+
+        for token in self.tokens:
+
+            if isinstance(token, SquareBrackets):
+
+                # Use [1:-1] index to discard the square brackets
+
+                yield token.tokens[1:-1]
+
+
+
+
+
+class IdentifierList(TokenList):
+
+    """A list of :class:`~sqlparse.sql.Identifier`\'s."""
+
+
+
+    def get_identifiers(self):
+
+        """Returns the identifiers.
+
+
+
+        Whitespaces and punctuations are not included in this generator.
+
+        """
+
+        for token in self.tokens:
+
+            if not (token.is_whitespace or token.match(T.Punctuation, ',')):
+
+                yield token
+
+
+
+
+
+class TypedLiteral(TokenList):
+
+    """A typed literal, such as "date '2001-09-28'" or "interval '2 hours'"."""
+
+    M_OPEN = [(T.Name.Builtin, None), (T.Keyword, "TIMESTAMP")]
+
+    M_CLOSE = T.String.Single, None
+
+    M_EXTEND = T.Keyword, ("DAY", "HOUR", "MINUTE", "MONTH", "SECOND", "YEAR")
+
+
+
+
+
+class Parenthesis(TokenList):
+
+    """Tokens between parenthesis."""
+
+    M_OPEN = T.Punctuation, '('
+
+    M_CLOSE = T.Punctuation, ')'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class SquareBrackets(TokenList):
+
+    """Tokens between square brackets"""
+
+    M_OPEN = T.Punctuation, '['
+
+    M_CLOSE = T.Punctuation, ']'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class Assignment(TokenList):
+
+    """An assignment like 'var := val;'"""
+
+
+
+
+
+class If(TokenList):
+
+    """An 'if' clause with possible 'else if' or 'else' parts."""
+
+    M_OPEN = T.Keyword, 'IF'
+
+    M_CLOSE = T.Keyword, 'END IF'
+
+
+
+
+
+class For(TokenList):
+
+    """A 'FOR' loop."""
+
+    M_OPEN = T.Keyword, ('FOR', 'FOREACH')
+
+    M_CLOSE = T.Keyword, 'END LOOP'
+
+
+
+
+
+class Comparison(TokenList):
+
+    """A comparison used for example in WHERE clauses."""
+
+
+
+    @property
+
+    def left(self):
+
+        return self.tokens[0]
+
+
+
+    @property
+
+    def right(self):
+
+        return self.tokens[-1]
+
+
+
+
+
+class Comment(TokenList):
+
+    """A comment."""
+
+
+
+    def is_multiline(self):
+
+        return self.tokens and self.tokens[0].ttype == T.Comment.Multiline
+
+
+
+
+
+class Where(TokenList):
+
+    """A WHERE clause."""
+
+    M_OPEN = T.Keyword, 'WHERE'
+
+    M_CLOSE = T.Keyword, (
+
+        'ORDER BY', 'GROUP BY', 'LIMIT', 'UNION', 'UNION ALL', 'EXCEPT',
+
+        'HAVING', 'RETURNING', 'INTO')
+
+
+
+
+
+class Having(TokenList):
+
+    """A HAVING clause."""
+
+    M_OPEN = T.Keyword, 'HAVING'
+
+    M_CLOSE = T.Keyword, ('ORDER BY', 'LIMIT')
+
+
+
+
+
+class Case(TokenList):
+
+    """A CASE statement with one or more WHEN and possibly an ELSE part."""
+
+    M_OPEN = T.Keyword, 'CASE'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+    def get_cases(self, skip_ws=False):
+
+        """Returns a list of 2-tuples (condition, value).
+
+
+
+        If an ELSE exists condition is None.
+
+        """
+
+        CONDITION = 1
+
+        VALUE = 2
+
+
+
+        ret = []
+
+        mode = CONDITION
+
+
+
+        for token in self.tokens:
+
+            # Set mode from the current statement
+
+            if token.match(T.Keyword, 'CASE'):
+
+                continue
+
+
+
+            elif skip_ws and token.ttype in T.Whitespace:
+
+                continue
+
+
+
+            elif token.match(T.Keyword, 'WHEN'):
+
+                ret.append(([], []))
+
+                mode = CONDITION
+
+
+
+            elif token.match(T.Keyword, 'THEN'):
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'ELSE'):
+
+                ret.append((None, []))
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'END'):
+
+                mode = None
+
+
+
+            # First condition without preceding WHEN
+
+            if mode and not ret:
+
+                ret.append(([], []))
+
+
+
+            # Append token depending of the current mode
+
+            if mode == CONDITION:
+
+                ret[-1][0].append(token)
+
+
+
+            elif mode == VALUE:
+
+                ret[-1][1].append(token)
+
+
+
+        # Return cases list
+
+        return ret
+
+
+
+
+
+class Function(NameAliasMixin, TokenList):
+
+    """A function or procedure call."""
+
+
+
+    def get_parameters(self):
+
+        """Return a list of parameters."""
+
+        parenthesis = self.tokens[-1]
+
+        for token in parenthesis.tokens:
+
+            if isinstance(token, IdentifierList):
+
+                return token.get_identifiers()
+
+            elif imt(token, i=(Function, Identifier), t=T.Literal):
+
+                return [token, ]
+
+        return []
+
+
+
+
+
+class Begin(TokenList):
+
+    """A BEGIN/END block."""
+
+    M_OPEN = T.Keyword, 'BEGIN'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+
+
+class Operation(TokenList):
+
+    """Grouping of operations"""
+
+
+
+
+
+class Values(TokenList):
+
+    """Grouping of values"""
+
+
+
+
+
+class Command(TokenList):
+
+    """Grouping of CLI commands."""
+
+```
+
+Tokens: 15k sent, 4.9k received.
+
+path/to/sqlparse/sql.py
+Applied edit to path/to/sqlparse/sql.py
+Commit 2f13930 fix: support TypedLiterals in get_parameters
+You can use /undo to undo and discard each aider commit.
+
+AUTHORS
+TODO
+path/to/sqlparse/sql.py
+sqlparse/sql.py
+> 
+..............................................................x......... [ 16%]
+....x................................................................... [ 32%]
+........................................................................ [ 49%]
+........................................................................ [ 65%]
+...............................................x........................ [ 82%]
+........................................................................ [ 98%]
+.....                                                                    [100%]
+434 passed, 3 xfailed in 0.69s
+
+AUTHORS
+TODO
+path/to/sqlparse/sql.py
+sqlparse/sql.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+Added sqlparse/engine/grouping.py to the chat
+
+sqlparse/engine/grouping.py
+> 
+path/to/sqlparse/engine/grouping.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+from sqlparse import sql
+
+from sqlparse import tokens as T
+
+from sqlparse.utils import recurse, imt
+
+
+
+T_NUMERICAL = (T.Number, T.Number.Integer, T.Number.Float)
+
+T_STRING = (T.String, T.String.Single, T.String.Symbol)
+
+T_NAME = (T.Name, T.Name.Placeholder)
+
+
+
+
+
+def _group_matching(tlist, cls):
+
+    """Groups Tokens that have beginning and end."""
+
+    opens = []
+
+    tidx_offset = 0
+
+    for idx, token in enumerate(list(tlist)):
+
+        tidx = idx - tidx_offset
+
+
+
+        if token.is_whitespace:
+
+            # ~50% of tokens will be whitespace. Will checking early
+
+            # for them avoid 3 comparisons, but then add 1 more comparison
+
+            # for the other ~50% of tokens...
+
+            continue
+
+
+
+        if token.is_group and not isinstance(token, cls):
+
+            # Check inside previously grouped (i.e. parenthesis) if group
+
+            # of different type is inside (i.e., case). though ideally  should
+
+            # should check for all open/close tokens at once to avoid recursion
+
+            _group_matching(token, cls)
+
+            continue
+
+
+
+        if token.match(*cls.M_OPEN):
+
+            opens.append(tidx)
+
+
+
+        elif token.match(*cls.M_CLOSE):
+
+            try:
+
+                open_idx = opens.pop()
+
+            except IndexError:
+
+                # this indicates invalid sql and unbalanced tokens.
+
+                # instead of break, continue in case other "valid" groups exist
+
+                continue
+
+            close_idx = tidx
+
+            tlist.group_tokens(cls, open_idx, close_idx)
+
+            tidx_offset += close_idx - open_idx
+
+
+
+
+
+def group_brackets(tlist):
+
+    _group_matching(tlist, sql.SquareBrackets)
+
+
+
+
+
+def group_parenthesis(tlist):
+
+    _group_matching(tlist, sql.Parenthesis)
+
+
+
+
+
+def group_case(tlist):
+
+    _group_matching(tlist, sql.Case)
+
+
+
+
+
+def group_if(tlist):
+
+    _group_matching(tlist, sql.If)
+
+
+
+
+
+def group_for(tlist):
+
+    _group_matching(tlist, sql.For)
+
+
+
+
+
+def group_begin(tlist):
+
+    _group_matching(tlist, sql.Begin)
+
+
+
+
+
+def group_typecasts(tlist):
+
+    def match(token):
+
+        return token.match(T.Punctuation, '::')
+
+
+
+    def valid(token):
+
+        return token is not None
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_tzcasts(tlist):
+
+    def match(token):
+
+        return token.ttype == T.Keyword.TZCast
+
+
+
+    def valid_prev(token):
+
+        return token is not None
+
+
+
+    def valid_next(token):
+
+        return token is not None and (
+
+            token.is_whitespace
+
+            or token.match(T.Keyword, 'AS')
+
+            or token.match(*sql.TypedLiteral.M_CLOSE)
+
+        )
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_typed_literal(tlist):
+
+    # definitely not complete, see e.g.:
+
+    # 
+https://docs.microsoft.com/en-us/sql/odbc/reference/appendixes/interval-literal-
+syntax
+
+    # 
+https://docs.microsoft.com/en-us/sql/odbc/reference/appendixes/interval-literals
+
+    # https://www.postgresql.org/docs/9.1/datatype-datetime.html
+
+    # https://www.postgresql.org/docs/9.1/functions-datetime.html
+
+    def match(token):
+
+        return imt(token, m=sql.TypedLiteral.M_OPEN)
+
+
+
+    def match_to_extend(token):
+
+        return isinstance(token, sql.TypedLiteral)
+
+
+
+    def valid_prev(token):
+
+        return token is not None
+
+
+
+    def valid_next(token):
+
+        return token is not None and token.match(*sql.TypedLiteral.M_CLOSE)
+
+
+
+    def valid_final(token):
+
+        return token is not None and token.match(*sql.TypedLiteral.M_EXTEND)
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return tidx, nidx
+
+
+
+    _group(tlist, sql.TypedLiteral, match, valid_prev, valid_next,
+
+           post, extend=False)
+
+    _group(tlist, sql.TypedLiteral, match_to_extend, valid_prev, valid_final,
+
+           post, extend=True)
+
+
+
+
+
+def group_period(tlist):
+
+    def match(token):
+
+        return token.match(T.Punctuation, '.')
+
+
+
+    def valid_prev(token):
+
+        sqlcls = sql.SquareBrackets, sql.Identifier
+
+        ttypes = T.Name, T.String.Symbol
+
+        return imt(token, i=sqlcls, t=ttypes)
+
+
+
+    def valid_next(token):
+
+        # issue261, allow invalid next token
+
+        return True
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        # next_ validation is being performed here. issue261
+
+        sqlcls = sql.SquareBrackets, sql.Function
+
+        ttypes = T.Name, T.String.Symbol, T.Wildcard
+
+        next_ = tlist[nidx] if nidx is not None else None
+
+        valid_next = imt(next_, i=sqlcls, t=ttypes)
+
+
+
+        return (pidx, nidx) if valid_next else (pidx, tidx)
+
+
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_as(tlist):
+
+    def match(token):
+
+        return token.is_keyword and token.normalized == 'AS'
+
+
+
+    def valid_prev(token):
+
+        return token.normalized == 'NULL' or not token.is_keyword
+
+
+
+    def valid_next(token):
+
+        ttypes = T.DML, T.DDL, T.CTE
+
+        return not imt(token, t=ttypes) and token is not None
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_assignment(tlist):
+
+    def match(token):
+
+        return token.match(T.Assignment, ':=')
+
+
+
+    def valid(token):
+
+        return token is not None and token.ttype not in (T.Keyword,)
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        m_semicolon = T.Punctuation, ';'
+
+        snidx, _ = tlist.token_next_by(m=m_semicolon, idx=nidx)
+
+        nidx = snidx or nidx
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Assignment, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_comparison(tlist):
+
+    sqlcls = (sql.Parenthesis, sql.Function, sql.Identifier,
+
+              sql.Operation, sql.TypedLiteral)
+
+    ttypes = T_NUMERICAL + T_STRING + T_NAME
+
+
+
+    def match(token):
+
+        return token.ttype == T.Operator.Comparison
+
+
+
+    def valid(token):
+
+        if imt(token, t=ttypes, i=sqlcls):
+
+            return True
+
+        elif token and token.is_keyword and token.normalized == 'NULL':
+
+            return True
+
+        else:
+
+            return False
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Comparison, match,
+
+           valid_prev, valid_next, post, extend=False)
+
+
+
+
+
+@recurse(sql.Identifier)
+
+def group_identifier(tlist):
+
+    ttypes = (T.String.Symbol, T.Name)
+
+
+
+    tidx, token = tlist.token_next_by(t=ttypes)
+
+    while token:
+
+        tlist.group_tokens(sql.Identifier, tidx, tidx)
+
+        tidx, token = tlist.token_next_by(t=ttypes, idx=tidx)
+
+
+
+
+
+def group_arrays(tlist):
+
+    sqlcls = sql.SquareBrackets, sql.Identifier, sql.Function
+
+    ttypes = T.Name, T.String.Symbol
+
+
+
+    def match(token):
+
+        return isinstance(token, sql.SquareBrackets)
+
+
+
+    def valid_prev(token):
+
+        return imt(token, i=sqlcls, t=ttypes)
+
+
+
+    def valid_next(token):
+
+        return True
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, tidx
+
+
+
+    _group(tlist, sql.Identifier, match,
+
+           valid_prev, valid_next, post, extend=True, recurse=False)
+
+
+
+
+
+def group_operator(tlist):
+
+    ttypes = T_NUMERICAL + T_STRING + T_NAME
+
+    sqlcls = (sql.SquareBrackets, sql.Parenthesis, sql.Function,
+
+              sql.Identifier, sql.Operation, sql.TypedLiteral)
+
+
+
+    def match(token):
+
+        return imt(token, t=(T.Operator, T.Wildcard))
+
+
+
+    def valid(token):
+
+        return imt(token, i=sqlcls, t=ttypes) \
+
+            or (token and token.match(
+
+                T.Keyword,
+
+                ('CURRENT_DATE', 'CURRENT_TIME', 'CURRENT_TIMESTAMP')))
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        tlist[tidx].ttype = T.Operator
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Operation, match,
+
+           valid_prev, valid_next, post, extend=False)
+
+
+
+
+
+def group_identifier_list(tlist):
+
+    m_role = T.Keyword, ('null', 'role')
+
+    sqlcls = (sql.Function, sql.Case, sql.Identifier, sql.Comparison,
+
+              sql.IdentifierList, sql.Operation)
+
+    ttypes = (T_NUMERICAL + T_STRING + T_NAME
+
+              + (T.Keyword, T.Comment, T.Wildcard))
+
+
+
+    def match(token):
+
+        return token.match(T.Punctuation, ',')
+
+
+
+    def valid(token):
+
+        return imt(token, i=sqlcls, m=m_role, t=ttypes)
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.IdentifierList, match,
+
+           valid_prev, valid_next, post, extend=True)
+
+
+
+
+
+@recurse(sql.Comment)
+
+def group_comments(tlist):
+
+    tidx, token = tlist.token_next_by(t=T.Comment)
+
+    while token:
+
+        eidx, end = tlist.token_not_matching(
+
+            lambda tk: imt(tk, t=T.Comment) or tk.is_whitespace, idx=tidx)
+
+        if end is not None:
+
+            eidx, end = tlist.token_prev(eidx, skip_ws=False)
+
+            tlist.group_tokens(sql.Comment, tidx, eidx)
+
+
+
+        tidx, token = tlist.token_next_by(t=T.Comment, idx=tidx)
+
+
+
+
+
+@recurse(sql.Where)
+
+def group_where(tlist):
+
+    tidx, token = tlist.token_next_by(m=sql.Where.M_OPEN)
+
+    while token:
+
+        eidx, end = tlist.token_next_by(m=sql.Where.M_CLOSE, idx=tidx)
+
+
+
+        if end is None:
+
+            end = tlist._groupable_tokens[-1]
+
+        else:
+
+            end = tlist.tokens[eidx - 1]
+
+        # TODO: convert this to eidx instead of end token.
+
+        # i think above values are len(tlist) and eidx-1
+
+        eidx = tlist.token_index(end)
+
+        tlist.group_tokens(sql.Where, tidx, eidx)
+
+        tidx, token = tlist.token_next_by(m=sql.Where.M_OPEN, idx=tidx)
+
+
+
+
+
+@recurse()
+
+def align_comments(tlist):
+
+    tidx, token = tlist.token_next_by(i=sql.Comment)
+
+    while token:
+
+        pidx, prev_ = tlist.token_prev(tidx)
+
+        if isinstance(prev_, sql.TokenList):
+
+            tlist.group_tokens(sql.TokenList, pidx, tidx, extend=True)
+
+            tidx = pidx
+
+        tidx, token = tlist.token_next_by(i=sql.Comment, idx=tidx)
+
+
+
+
+
+def group_values(tlist):
+
+    tidx, token = tlist.token_next_by(m=(T.Keyword, 'VALUES'))
+
+    start_idx = tidx
+
+    end_idx = -1
+
+    while token:
+
+        if isinstance(token, sql.Parenthesis):
+
+            end_idx = tidx
+
+        tidx, token = tlist.token_next(tidx)
+
+    if end_idx != -1:
+
+        tlist.group_tokens(sql.Values, start_idx, end_idx, extend=True)
+
+
+
+
+
+def group(stmt):
+
+    for func in [
+
+        group_comments,
+
+
+
+        # _group_matching
+
+        group_brackets,
+
+        group_parenthesis,
+
+        group_case,
+
+        group_if,
+
+        group_for,
+
+        group_begin,
+
+
+
+        group_functions,
+
+        group_where,
+
+        group_period,
+
+        group_arrays,
+
+        group_identifier,
+
+        group_order,
+
+        group_typecasts,
+
+        group_tzcasts,
+
+        group_typed_literal,
+
+        group_operator,
+
+        group_comparison,
+
+        group_as,
+
+        group_aliased,
+
+        group_assignment,
+
+
+
+        align_comments,
+
+        group_identifier_list,
+
+        group_values,
+
+    ]:
+
+        func(stmt)
+
+    return stmt
+
+
+
+
+
+def _group(tlist, cls, match,
+
+           valid_prev=lambda t: True,
+
+           valid_next=lambda t: True,
+
+           post=None,
+
+           extend=True,
+
+           recurse=True
+
+           ):
+
+    """Groups together tokens that are joined by a middle token. i.e. x < y"""
+
+
+
+    tidx_offset = 0
+
+    pidx, prev_ = None, None
+
+    for idx, token in enumerate(list(tlist)):
+
+        tidx = idx - tidx_offset
+
+        if tidx < 0:  # tidx shouldn't get negative
+
+            continue
+
+
+
+        if token.is_whitespace:
+
+            continue
+
+
+
+        if recurse and token.is_group and not isinstance(token, cls):
+
+            _group(token, cls, match, valid_prev, valid_next, post, extend)
+
+
+
+        if match(token):
+
+            nidx, next_ = tlist.token_next(tidx)
+
+            if prev_ and valid_prev(prev_) and valid_next(next_):
+
+                from_idx, to_idx = post(tlist, pidx, tidx, nidx)
+
+                grp = tlist.group_tokens(cls, from_idx, to_idx, extend=extend)
+
+
+
+                tidx_offset += to_idx - from_idx
+
+                pidx, prev_ = from_idx, grp
+
+                continue
+
+
+
+        pidx, prev_ = tidx, token
+
+```
+
+Tokens: 17k sent, 3.3k received.
+
+AUTHORS
+
+TODO
+path/to/sqlparse/engine/grouping.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+from sqlparse import sql
+
+from sqlparse import tokens as T
+
+from sqlparse.utils import recurse, imt
+
+
+
+T_NUMERICAL = (T.Number, T.Number.Integer, T.Number.Float)
+
+T_STRING = (T.String, T.String.Single, T.String.Symbol)
+
+T_NAME = (T.Name, T.Name.Placeholder)
+
+
+
+
+
+def _group_matching(tlist, cls):
+
+    """Groups Tokens that have beginning and end."""
+
+    opens = []
+
+    tidx_offset = 0
+
+    for idx, token in enumerate(list(tlist)):
+
+        tidx = idx - tidx_offset
+
+
+
+        if token.is_whitespace:
+
+            # ~50% of tokens will be whitespace. Will checking early
+
+            # for them avoid 3 comparisons, but then add 1 more comparison
+
+            # for the other ~50% of tokens...
+
+            continue
+
+
+
+        if token.is_group and not isinstance(token, cls):
+
+            # Check inside previously grouped (i.e. parenthesis) if group
+
+            # of different type is inside (i.e., case). though ideally  should
+
+            # should check for all open/close tokens at once to avoid recursion
+
+            _group_matching(token, cls)
+
+            continue
+
+
+
+        if token.match(*cls.M_OPEN):
+
+            opens.append(tidx)
+
+
+
+        elif token.match(*cls.M_CLOSE):
+
+            try:
+
+                open_idx = opens.pop()
+
+            except IndexError:
+
+                # this indicates invalid sql and unbalanced tokens.
+
+                # instead of break, continue in case other "valid" groups exist
+
+                continue
+
+            close_idx = tidx
+
+            tlist.group_tokens(cls, open_idx, close_idx)
+
+            tidx_offset += close_idx - open_idx
+
+
+
+
+
+def group_brackets(tlist):
+
+    _group_matching(tlist, sql.SquareBrackets)
+
+
+
+
+
+def group_parenthesis(tlist):
+
+    _group_matching(tlist, sql.Parenthesis)
+
+
+
+
+
+def group_case(tlist):
+
+    _group_matching(tlist, sql.Case)
+
+
+
+
+
+def group_if(tlist):
+
+    _group_matching(tlist, sql.If)
+
+
+
+
+
+def group_for(tlist):
+
+    _group_matching(tlist, sql.For)
+
+
+
+
+
+def group_begin(tlist):
+
+    _group_matching(tlist, sql.Begin)
+
+
+
+
+
+def group_typecasts(tlist):
+
+    def match(token):
+
+        return token.match(T.Punctuation, '::')
+
+
+
+    def valid(token):
+
+        return token is not None
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_tzcasts(tlist):
+
+    def match(token):
+
+        return token.ttype == T.Keyword.TZCast
+
+
+
+    def valid_prev(token):
+
+        return token is not None
+
+
+
+    def valid_next(token):
+
+        return token is not None and (
+
+            token.is_whitespace
+
+            or token.match(T.Keyword, 'AS')
+
+            or token.match(*sql.TypedLiteral.M_CLOSE)
+
+        )
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_typed_literal(tlist):
+
+    # definitely not complete, see e.g.:
+
+    # 
+https://docs.microsoft.com/en-us/sql/odbc/reference/appendixes/interval-literal-
+syntax
+
+    # 
+https://docs.microsoft.com/en-us/sql/odbc/reference/appendixes/interval-literals
+
+    # https://www.postgresql.org/docs/9.1/datatype-datetime.html
+
+    # https://www.postgresql.org/docs/9.1/functions-datetime.html
+
+    def match(token):
+
+        return imt(token, m=sql.TypedLiteral.M_OPEN)
+
+
+
+    def match_to_extend(token):
+
+        return isinstance(token, sql.TypedLiteral)
+
+
+
+    def valid_prev(token):
+
+        return token is not None
+
+
+
+    def valid_next(token):
+
+        return token is not None and token.match(*sql.TypedLiteral.M_CLOSE)
+
+
+
+    def valid_final(token):
+
+        return token is not None and token.match(*sql.TypedLiteral.M_EXTEND)
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return tidx, nidx
+
+
+
+    _group(tlist, sql.TypedLiteral, match, valid_prev, valid_next,
+
+           post, extend=False)
+
+    _group(tlist, sql.TypedLiteral, match_to_extend, valid_prev, valid_final,
+
+           post, extend=True)
+
+
+
+
+
+def group_period(tlist):
+
+    def match(token):
+
+        return token.match(T.Punctuation, '.')
+
+
+
+    def valid_prev(token):
+
+        sqlcls = sql.SquareBrackets, sql.Identifier
+
+        ttypes = T.Name, T.String.Symbol
+
+        return imt(token, i=sqlcls, t=ttypes)
+
+
+
+    def valid_next(token):
+
+        # issue261, allow invalid next token
+
+        return True
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        # next_ validation is being performed here. issue261
+
+        sqlcls = sql.SquareBrackets, sql.Function
+
+        ttypes = T.Name, T.String.Symbol, T.Wildcard
+
+        next_ = tlist[nidx] if nidx is not None else None
+
+        valid_next = imt(next_, i=sqlcls, t=ttypes)
+
+
+
+        return (pidx, nidx) if valid_next else (pidx, tidx)
+
+
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_as(tlist):
+
+    def match(token):
+
+        return token.is_keyword and token.normalized == 'AS'
+
+
+
+    def valid_prev(token):
+
+        return token.normalized == 'NULL' or not token.is_keyword
+
+
+
+    def valid_next(token):
+
+        ttypes = T.DML, T.DDL, T.CTE
+
+        return not imt(token, t=ttypes) and token is not None
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    _group(tlist, sql.Identifier, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_assignment(tlist):
+
+    def match(token):
+
+        return token.match(T.Assignment, ':=')
+
+
+
+    def valid(token):
+
+        return token is not None and token.ttype not in (T.Keyword,)
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        m_semicolon = T.Punctuation, ';'
+
+        snidx, _ = tlist.token_next_by(m=m_semicolon, idx=nidx)
+
+        nidx = snidx or nidx
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Assignment, match, valid_prev, valid_next, post)
+
+
+
+
+
+def group_comparison(tlist):
+
+    sqlcls = (sql.Parenthesis, sql.Function, sql.Identifier,
+
+              sql.Operation, sql.TypedLiteral)
+
+    ttypes = T_NUMERICAL + T_STRING + T_NAME
+
+
+
+    def match(token):
+
+        return token.ttype == T.Operator.Comparison
+
+
+
+    def valid(token):
+
+        if imt(token, t=ttypes, i=sqlcls):
+
+            return True
+
+        elif token and token.is_keyword and token.normalized == 'NULL':
+
+            return True
+
+        else:
+
+            return False
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Comparison, match,
+
+           valid_prev, valid_next, post, extend=False)
+
+
+
+
+
+@recurse(sql.Identifier)
+
+def group_identifier(tlist):
+
+    ttypes = (T.String.Symbol, T.Name)
+
+
+
+    tidx, token = tlist.token_next_by(t=ttypes)
+
+    while token:
+
+        tlist.group_tokens(sql.Identifier, tidx, tidx)
+
+        tidx, token = tlist.token_next_by(t=ttypes, idx=tidx)
+
+
+
+
+
+def group_arrays(tlist):
+
+    sqlcls = sql.SquareBrackets, sql.Identifier, sql.Function
+
+    ttypes = T.Name, T.String.Symbol
+
+
+
+    def match(token):
+
+        return isinstance(token, sql.SquareBrackets)
+
+
+
+    def valid_prev(token):
+
+        return imt(token, i=sqlcls, t=ttypes)
+
+
+
+    def valid_next(token):
+
+        return True
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, tidx
+
+
+
+    _group(tlist, sql.Identifier, match,
+
+           valid_prev, valid_next, post, extend=True, recurse=False)
+
+
+
+
+
+def group_operator(tlist):
+
+    ttypes = T_NUMERICAL + T_STRING + T_NAME
+
+    sqlcls = (sql.SquareBrackets, sql.Parenthesis, sql.Function,
+
+              sql.Identifier, sql.Operation, sql.TypedLiteral)
+
+
+
+    def match(token):
+
+        return imt(token, t=(T.Operator, T.Wildcard))
+
+
+
+    def valid(token):
+
+        return imt(token, i=sqlcls, t=ttypes) \
+
+            or (token and token.match(
+
+                T.Keyword,
+
+                ('CURRENT_DATE', 'CURRENT_TIME', 'CURRENT_TIMESTAMP')))
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        tlist[tidx].ttype = T.Operator
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.Operation, match,
+
+           valid_prev, valid_next, post, extend=False)
+
+
+
+
+
+def group_identifier_list(tlist):
+
+    m_role = T.Keyword, ('null', 'role')
+
+    sqlcls = (sql.Function, sql.Case, sql.Identifier, sql.Comparison,
+
+              sql.IdentifierList, sql.Operation)
+
+    ttypes = (T_NUMERICAL + T_STRING + T_NAME
+
+              + (T.Keyword, T.Comment, T.Wildcard))
+
+
+
+    def match(token):
+
+        return token.match(T.Punctuation, ',')
+
+
+
+    def valid(token):
+
+        return imt(token, i=sqlcls, m=m_role, t=ttypes)
+
+
+
+    def post(tlist, pidx, tidx, nidx):
+
+        return pidx, nidx
+
+
+
+    valid_prev = valid_next = valid
+
+    _group(tlist, sql.IdentifierList, match,
+
+           valid_prev, valid_next, post, extend=True)
+
+
+
+
+
+@recurse(sql.Comment)
+
+def group_comments(tlist):
+
+    tidx, token = tlist.token_next_by(t=T.Comment)
+
+    while token:
+
+        eidx, end = tlist.token_not_matching(
+
+            lambda tk: imt(tk, t=T.Comment) or tk.is_whitespace, idx=tidx)
+
+        if end is not None:
+
+            eidx, end = tlist.token_prev(eidx, skip_ws=False)
+
+            tlist.group_tokens(sql.Comment, tidx, eidx)
+
+
+
+        tidx, token = tlist.token_next_by(t=T.Comment, idx=tidx)
+
+
+
+
+
+@recurse(sql.Where)
+
+def group_where(tlist):
+
+    tidx, token = tlist.token_next_by(m=sql.Where.M_OPEN)
+
+    while token:
+
+        eidx, end = tlist.token_next_by(m=sql.Where.M_CLOSE, idx=tidx)
+
+
+
+        if end is None:
+
+            end = tlist._groupable_tokens[-1]
+
+        else:
+
+            end = tlist.tokens[eidx - 1]
+
+        # TODO: convert this to eidx instead of end token.
+
+        # i think above values are len(tlist) and eidx-1
+
+        eidx = tlist.token_index(end)
+
+        tlist.group_tokens(sql.Where, tidx, eidx)
+
+        tidx, token = tlist.token_next_by(m=sql.Where.M_OPEN, idx=tidx)
+
+
+
+
+
+@recurse()
+
+def align_comments(tlist):
+
+    tidx, token = tlist.token_next_by(i=sql.Comment)
+
+    while token:
+
+        pidx, prev_ = tlist.token_prev(tidx)
+
+        if isinstance(prev_, sql.TokenList):
+
+            tlist.group_tokens(sql.TokenList, pidx, tidx, extend=True)
+
+            tidx = pidx
+
+        tidx, token = tlist.token_next_by(i=sql.Comment, idx=tidx)
+
+
+
+
+
+def group_values(tlist):
+
+    tidx, token = tlist.token_next_by(m=(T.Keyword, 'VALUES'))
+
+    start_idx = tidx
+
+    end_idx = -1
+
+    while token:
+
+        if isinstance(token, sql.Parenthesis):
+
+            end_idx = tidx
+
+        tidx, token = tlist.token_next(tidx)
+
+    if end_idx != -1:
+
+        tlist.group_tokens(sql.Values, start_idx, end_idx, extend=True)
+
+
+
+
+
+def group(stmt):
+
+    for func in [
+
+        group_comments,
+
+
+
+        # _group_matching
+
+        group_brackets,
+
+        group_parenthesis,
+
+        group_case,
+
+        group_if,
+
+        group_for,
+
+        group_begin,
+
+
+
+        group_functions,
+
+        group_where,
+
+        group_period,
+
+        group_arrays,
+
+        group_identifier,
+
+        group_order,
+
+        group_typecasts,
+
+        group_tzcasts,
+
+        group_typed_literal,
+
+        group_operator,
+
+        group_comparison,
+
+        group_as,
+
+        group_aliased,
+
+        group_assignment,
+
+
+
+        align_comments,
+
+        group_identifier_list,
+
+        group_values,
+
+    ]:
+
+        func(stmt)
+
+    return stmt
+
+
+
+
+
+def _group(tlist, cls, match,
+
+           valid_prev=lambda t: True,
+
+           valid_next=lambda t: True,
+
+           post=None,
+
+           extend=True,
+
+           recurse=True
+
+           ):
+
+    """Groups together tokens that are joined by a middle token. i.e. x < y"""
+
+
+
+    tidx_offset = 0
+
+    pidx, prev_ = None, None
+
+    for idx, token in enumerate(list(tlist)):
+
+        tidx = idx - tidx_offset
+
+        if tidx < 0:  # tidx shouldn't get negative
+
+            continue
+
+
+
+        if token.is_whitespace:
+
+            continue
+
+
+
+        if recurse and token.is_group and not isinstance(token, cls):
+
+            _group(token, cls, match, valid_prev, valid_next, post, extend)
+
+
+
+        if match(token):
+
+            nidx, next_ = tlist.token_next(tidx)
+
+            if prev_ and valid_prev(prev_) and valid_next(next_):
+
+                from_idx, to_idx = post(tlist, pidx, tidx, nidx)
+
+                grp = tlist.group_tokens(cls, from_idx, to_idx, extend=extend)
+
+
+
+                tidx_offset += to_idx - from_idx
+
+                pidx, prev_ = from_idx, grp
+
+                continue
+
+
+
+        pidx, prev_ = tidx, token
+
+```
+
+Tokens: 22k sent, 3.3k received.
+
+path/to/sqlparse/engine/grouping.py
+Applied edit to path/to/sqlparse/engine/grouping.py
+Commit 2eb5a18 fix: group nested ordered identifiers
+
+# Fix any errors below, if possible.
+
+## Running: /tmp/av/bin/python -m flake8 
+--select=E9,F821,F823,F831,F406,F407,F701,F702,F704,F706 --show-source 
+--isolated path/to/sqlparse/engine/grouping.py
+
+path/to/sqlparse/engine/grouping.py:362:9: F821 undefined name 'group_functions'
+        group_functions,
+        ^
+path/to/sqlparse/engine/grouping.py:367:9: F821 undefined name 'group_order'
+        group_order,
+        ^
+path/to/sqlparse/engine/grouping.py:374:9: F821 undefined name 'group_aliased'
+        group_aliased,
+        ^
+
+## See relevant lines below marked with █.
+
+path/to/sqlparse/engine/grouping.py:
+...⋮...
+ 350│def group(stmt):
+ 351│    for func in [
+ 352│        group_comments,
+ 353│
+ 354│        # _group_matching
+ 355│        group_brackets,
+ 356│        group_parenthesis,
+ 357│        group_case,
+ 358│        group_if,
+ 359│        group_for,
+ 360│        group_begin,
+ 361│
+ 362█        group_functions,
+ 363│        group_where,
+ 364│        group_period,
+ 365│        group_arrays,
+ 366│        group_identifier,
+ 367█        group_order,
+ 368│        group_typecasts,
+ 369│        group_tzcasts,
+ 370│        group_typed_literal,
+ 371│        group_operator,
+ 372│        group_comparison,
+ 373│        group_as,
+ 374█        group_aliased,
+ 375│        group_assignment,
+ 376│
+ 377│        align_comments,
+...⋮...
+
+
+path/to/sqlparse/engine/grouping.py
+
+```diff
+@@ -228,11 +228,11 @@
+     while token:
+         tlist.group_tokens(sql.Identifier, tidx, tidx)
+         tidx, token = tlist.token_next_by(t=ttypes, idx=tidx)
+ 
+ 
+-def group_arrays(tlist):
++def group_arrays(aList):
+     sqlcls = sql.SquareBrackets, sql.Identifier, sql.Function
+     ttypes = T.Name, T.String.Symbol
+ 
+     def match(token):
+         return isinstance(token, sql.SquareBrackets)
+@@ -320,10 +320,57 @@
+         # TODO: convert this to eidx instead of end token.
+         # i think above values are len(tlist) and eidx-1
+         eidx = tlist.token_index(end)
+         tlist.group_tokens(sql.Where, tidx, eidx)
+         tidx, token = tlist.token_next_by(m=sql.Where.M_OPEN, idx=tidx)
++
++
++@recurse()
++def group_aliased(tlist):
++    I_ALIAS = (sql.Parenthesis, sql.Function, sql.Case, sql.Identifier,
++               sql.Operation, sql.Comparison)
++
++    tidx, token = tlist.token_next_by(i=I_ALIAS, t=T.Number)
++    while token:
++        nidx, next_ = tlist.token_next(tidx)
++        if isinstance(next_, sql.Identifier):
++            tlist.group_tokens(sql.Identifier, tidx, nidx, extend=True)
++        tidx, token = tlist.token_next_by(i=I_ALIAS, t=T.Number, idx=tidx)
++
++
++@recurse(sql.Function)
++def group_functions(tlist):
++    has_create = False
++    has_table = False
++    has_as = False
++    for tmp_token in tlist.tokens:
++        if tmp_token.value.upper() == 'CREATE':
++            has_create = True
++        if tmp_token.value.upper() == 'TABLE':
++            has_table = True
++        if tmp_token.value == 'AS':
++            has_as = True
++    if has_create and has_table and not has_as:
++        return
++
++    tidx, token = tlist.token_next_by(t=T.Name)
++    while token:
++        nidx, next_ = tlist.token_next(tidx)
++        if isinstance(next_, sql.Parenthesis):
++            tlist.group_tokens(sql.Function, tidx, nidx)
++        tidx, token = tlist.token_next_by(t=T.Name, idx=tidx)
++
++
++def group_order(tlist):
++    """Group together Identifier and Asc/Desc token"""
++    tidx, token = tlist.token_next_by(t=T.Keyword.Order)
++    while token:
++        pidx, prev_ = tlist.token_prev(tidx)
++        if imt(prev_, i=sql.Identifier, t=T.Number):
++            tlist.group_tokens(sql.Identifier, pidx, tidx)
++            tidx = pidx
++        tidx, token = tlist.token_next_by(t=T.Keyword.Order, idx=tidx)
+ 
+ 
+ @recurse()
+ def align_comments(tlist):
+     tidx, token = tlist.token_next_by(i=sql.Comment)
+```
+
+
+Tokens: 29k sent, 3.7k received.
+Applied edit to path/to/sqlparse/engine/grouping.py
+Commit 78c8b94 fix: resolve undefined names group_functions, group_order, 
+group_aliased
+
+# Fix any errors below, if possible.
+
+## Running: /tmp/av/bin/python -m flake8 
+--select=E9,F821,F823,F831,F406,F407,F701,F702,F704,F706 --show-source 
+--isolated path/to/sqlparse/engine/grouping.py
+
+path/to/sqlparse/engine/grouping.py:249:12: F821 undefined name 'tlist'
+    _group(tlist, sql.Identifier, match,
+           ^
+
+## See relevant line below marked with █.
+
+path/to/sqlparse/engine/grouping.py:
+...⋮...
+ 233│def group_arrays(aList):
+ 234│    sqlcls = sql.SquareBrackets, sql.Identifier, sql.Function
+...⋮...
+ 246│    def post(tlist, pidx, tidx, nidx):
+ 247│        return pidx, tidx
+ 248│
+ 249█    _group(tlist, sql.Identifier, match,
+ 250│           valid_prev, valid_next, post, extend=True, recurse=False)
+ 251│
+ 252│
+...⋮...
+
+
+litellm.InternalServerError: InternalServerError: OpenAIException - Connection error.
+The API provider's servers are down or overloaded.
+Retrying in 0.2 seconds...
+path/to/sqlparse/engine/grouping.py
+
+```diff
+@@ -228,11 +228,11 @@
+     while token:
+         tlist.group_tokens(sql.Identifier, tidx, tidx)
+         tidx, token = tlist.token_next_by(t=ttypes, idx=tidx)
+ 
+ 
+-def group_arrays(aList):
++def group_arrays(tlist):
+     sqlcls = sql.SquareBrackets, sql.Identifier, sql.Function
+     ttypes = T.Name, T.String.Symbol
+ 
+     def match(token):
+         return isinstance(token, sql.SquareBrackets)
+```
+
+
+Tokens: 33k sent, 3.7k received.
+Applied edit to path/to/sqlparse/engine/grouping.py
+Commit 00129ab fix: rename group_arrays parameter from aList to tlist
+You can use /undo to undo and discard each aider commit.
+
+AUTHORS
+TODO
+path/to/sqlparse/engine/grouping.py
+sqlparse/engine/grouping.py
+> 
+..............................................................x......... [ 16%]
+....x................................................................... [ 32%]
+........................................................................ [ 49%]
+........................................................................ [ 65%]
+................................................x....................... [ 82%]
+........................................................................ [ 98%]
+......                                                                   [100%]
+435 passed, 3 xfailed in 0.76s
+
+AUTHORS
+TODO
+path/to/sqlparse/engine/grouping.py
+sqlparse/engine/grouping.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+Added sqlparse/engine/grouping.py to the chat
+Added sqlparse/sql.py to the chat
+
+sqlparse/engine/grouping.py
+sqlparse/sql.py
+> 
+path/to/sqlparse/sql.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""This module contains classes representing syntactical elements of SQL."""
+
+
+
+import re
+
+
+
+from sqlparse import tokens as T
+
+from sqlparse.utils import imt, remove_quotes
+
+
+
+
+
+class NameAliasMixin:
+
+    """Implements get_real_name and get_alias."""
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        # a.b
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        return self._get_first_name(dot_idx, real_name=True)
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+
+
+        # "name AS alias"
+
+        kw_idx, kw = self.token_next_by(m=(T.Keyword, 'AS'))
+
+        if kw is not None:
+
+            return self._get_first_name(kw_idx + 1, keywords=True)
+
+
+
+        # "name alias" or "complicated column expression alias"
+
+        _, ws = self.token_next_by(t=T.Whitespace)
+
+        if len(self.tokens) > 2 and ws is not None:
+
+            return self._get_first_name(reverse=True)
+
+
+
+
+
+class Token:
+
+    """Base class for all other classes in this module.
+
+
+
+    It represents a single token and has two instance attributes:
+
+    ``value`` is the unchanged value of the token and ``ttype`` is
+
+    the type of the token.
+
+    """
+
+
+
+    __slots__ = ('value', 'ttype', 'parent', 'normalized', 'is_keyword',
+
+                 'is_group', 'is_whitespace')
+
+
+
+    def __init__(self, ttype, value):
+
+        value = str(value)
+
+        self.value = value
+
+        self.ttype = ttype
+
+        self.parent = None
+
+        self.is_group = False
+
+        self.is_keyword = ttype in T.Keyword
+
+        self.is_whitespace = self.ttype in T.Whitespace
+
+        self.normalized = value.upper() if self.is_keyword else value
+
+
+
+    def __str__(self):
+
+        return self.value
+
+
+
+    # Pending tokenlist __len__ bug fix
+
+    # def __len__(self):
+
+    #     return len(self.value)
+
+
+
+    def __repr__(self):
+
+        cls = self._get_repr_name()
+
+        value = self._get_repr_value()
+
+
+
+        q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+        return "<{cls} {q}{value}{q} at 0x{id:2X}>".format(
+
+            id=id(self), **locals())
+
+
+
+    def _get_repr_name(self):
+
+        return str(self.ttype).split('.')[-1]
+
+
+
+    def _get_repr_value(self):
+
+        raw = str(self)
+
+        if len(raw) > 7:
+
+            raw = raw[:6] + '...'
+
+        return re.sub(r'\s+', ' ', raw)
+
+
+
+    def flatten(self):
+
+        """Resolve subgroups."""
+
+        yield self
+
+
+
+    def match(self, ttype, values, regex=False):
+
+        """Checks whether the token matches the given arguments.
+
+
+
+        *ttype* is a token type. If this token doesn't match the given token
+
+        type.
+
+        *values* is a list of possible values for this token. The values
+
+        are OR'ed together so if only one of the values matches ``True``
+
+        is returned. Except for keyword tokens the comparison is
+
+        case-sensitive. For convenience it's OK to pass in a single string.
+
+        If *regex* is ``True`` (default is ``False``) the given values are
+
+        treated as regular expressions.
+
+        """
+
+        type_matched = self.ttype is ttype
+
+        if not type_matched or values is None:
+
+            return type_matched
+
+
+
+        if isinstance(values, str):
+
+            values = (values,)
+
+
+
+        if regex:
+
+            # TODO: Add test for regex with is_keyboard = false
+
+            flag = re.IGNORECASE if self.is_keyword else 0
+
+            values = (re.compile(v, flag) for v in values)
+
+
+
+            for pattern in values:
+
+                if pattern.search(self.normalized):
+
+                    return True
+
+            return False
+
+
+
+        if self.is_keyword:
+
+            values = (v.upper() for v in values)
+
+
+
+        return self.normalized in values
+
+
+
+    def within(self, group_cls):
+
+        """Returns ``True`` if this token is within *group_cls*.
+
+
+
+        Use this method for example to check if an identifier is within
+
+        a function: ``t.within(sql.Function)``.
+
+        """
+
+        parent = self.parent
+
+        while parent:
+
+            if isinstance(parent, group_cls):
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+    def is_child_of(self, other):
+
+        """Returns ``True`` if this token is a direct child of *other*."""
+
+        return self.parent == other
+
+
+
+    def has_ancestor(self, other):
+
+        """Returns ``True`` if *other* is in this tokens ancestry."""
+
+        parent = self.parent
+
+        while parent:
+
+            if parent == other:
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+
+
+class TokenList(Token):
+
+    """A group of tokens.
+
+
+
+    It has an additional instance attribute ``tokens`` which holds a
+
+    list of child-tokens.
+
+    """
+
+
+
+    __slots__ = 'tokens'
+
+
+
+    def __init__(self, tokens=None):
+
+        self.tokens = tokens or []
+
+        [setattr(token, 'parent', self) for token in self.tokens]
+
+        super().__init__(None, str(self))
+
+        self.is_group = True
+
+
+
+    def __str__(self):
+
+        return ''.join(token.value for token in self.flatten())
+
+
+
+    # weird bug
+
+    # def __len__(self):
+
+    #     return len(self.tokens)
+
+
+
+    def __iter__(self):
+
+        return iter(self.tokens)
+
+
+
+    def __getitem__(self, item):
+
+        return self.tokens[item]
+
+
+
+    def _get_repr_name(self):
+
+        return type(self).__name__
+
+
+
+    def _pprint_tree(self, max_depth=None, depth=0, f=None, _pre=''):
+
+        """Pretty-print the object tree."""
+
+        token_count = len(self.tokens)
+
+        for idx, token in enumerate(self.tokens):
+
+            cls = token._get_repr_name()
+
+            value = token._get_repr_value()
+
+
+
+            last = idx == (token_count - 1)
+
+            pre = '`- ' if last else '|- '
+
+
+
+            q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+            print("{_pre}{pre}{idx} {cls} {q}{value}{q}"
+
+                  .format(**locals()), file=f)
+
+
+
+            if token.is_group and (max_depth is None or depth < max_depth):
+
+                parent_pre = '   ' if last else '|  '
+
+                token._pprint_tree(max_depth, depth + 1, f, _pre + parent_pre)
+
+
+
+    def get_token_at_offset(self, offset):
+
+        """Returns the token that is on position offset."""
+
+        idx = 0
+
+        for token in self.flatten():
+
+            end = idx + len(token.value)
+
+            if idx <= offset < end:
+
+                return token
+
+            idx = end
+
+
+
+    def flatten(self):
+
+        """Generator yielding ungrouped tokens.
+
+
+
+        This method is recursively called for all child tokens.
+
+        """
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield from token.flatten()
+
+            else:
+
+                yield token
+
+
+
+    def get_sublists(self):
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield token
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens
+
+
+
+    def _token_matching(self, funcs, start=0, end=None, reverse=False):
+
+        """next token that match functions"""
+
+        if start is None:
+
+            return None
+
+
+
+        if not isinstance(funcs, (list, tuple)):
+
+            funcs = (funcs,)
+
+
+
+        if reverse:
+
+            assert end is None
+
+            indexes = range(start - 2, -1, -1)
+
+        else:
+
+            if end is None:
+
+                end = len(self.tokens)
+
+            indexes = range(start, end)
+
+        for idx in indexes:
+
+            token = self.tokens[idx]
+
+            for func in funcs:
+
+                if func(token):
+
+                    return idx, token
+
+        return None, None
+
+
+
+    def token_first(self, skip_ws=True, skip_cm=False):
+
+        """Returns the first child token.
+
+
+
+        If *skip_ws* is ``True`` (the default), whitespace
+
+        tokens are ignored.
+
+
+
+        if *skip_cm* is ``True`` (default: ``False``), comments are
+
+        ignored too.
+
+        """
+
+        # this on is inconsistent, using Comment instead of T.Comment...
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher)[1]
+
+
+
+    def token_next_by(self, i=None, m=None, t=None, idx=-1, end=None):
+
+        idx += 1
+
+        return self._token_matching(lambda tk: imt(tk, i, m, t), idx, end)
+
+
+
+    def token_not_matching(self, funcs, idx):
+
+        funcs = (funcs,) if not isinstance(funcs, (list, tuple)) else funcs
+
+        funcs = [lambda tk: not func(tk) for func in funcs]
+
+        return self._token_matching(funcs, idx)
+
+
+
+    def token_matching(self, funcs, idx):
+
+        return self._token_matching(funcs, idx)[1]
+
+
+
+    def token_prev(self, idx, skip_ws=True, skip_cm=False):
+
+        """Returns the previous token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no previous token.
+
+        """
+
+        return self.token_next(idx, skip_ws, skip_cm, _reverse=True)
+
+
+
+    # TODO: May need to re-add default value to idx
+
+    def token_next(self, idx, skip_ws=True, skip_cm=False, _reverse=False):
+
+        """Returns the next token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no next token.
+
+        """
+
+        if idx is None:
+
+            return None, None
+
+        idx += 1  # alot of code usage current pre-compensates for this
+
+
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher, idx, reverse=_reverse)
+
+
+
+    def token_index(self, token, start=0):
+
+        """Return list index of token."""
+
+        start = start if isinstance(start, int) else self.token_index(start)
+
+        return start + self.tokens[start:].index(token)
+
+
+
+    def group_tokens(self, grp_cls, start, end, include_end=True,
+
+                     extend=False):
+
+        """Replace tokens by an instance of *grp_cls*."""
+
+        start_idx = start
+
+        start = self.tokens[start_idx]
+
+
+
+        end_idx = end + include_end
+
+
+
+        # will be needed later for new group_clauses
+
+        # while skip_ws and tokens and tokens[-1].is_whitespace:
+
+        #     tokens = tokens[:-1]
+
+
+
+        if extend and isinstance(start, grp_cls):
+
+            subtokens = self.tokens[start_idx + 1:end_idx]
+
+
+
+            grp = start
+
+            grp.tokens.extend(subtokens)
+
+            del self.tokens[start_idx + 1:end_idx]
+
+            grp.value = str(start)
+
+        else:
+
+            subtokens = self.tokens[start_idx:end_idx]
+
+            grp = grp_cls(subtokens)
+
+            self.tokens[start_idx:end_idx] = [grp]
+
+            grp.parent = self
+
+
+
+        for token in subtokens:
+
+            token.parent = grp
+
+
+
+        return grp
+
+
+
+    def insert_before(self, where, token):
+
+        """Inserts *token* before *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        token.parent = self
+
+        self.tokens.insert(where, token)
+
+
+
+    def insert_after(self, where, token, skip_ws=True):
+
+        """Inserts *token* after *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        nidx, next_ = self.token_next(where, skip_ws=skip_ws)
+
+        token.parent = self
+
+        if next_ is None:
+
+            self.tokens.append(token)
+
+        else:
+
+            self.tokens.insert(nidx, token)
+
+
+
+    def has_alias(self):
+
+        """Returns ``True`` if an alias is present."""
+
+        return self.get_alias() is not None
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+        return None
+
+
+
+    def get_name(self):
+
+        """Returns the name of this identifier.
+
+
+
+        This is either it's alias or it's real name. The returned valued can
+
+        be considered as the name under which the object corresponding to
+
+        this identifier is known within the current statement.
+
+        """
+
+        return self.get_alias() or self.get_real_name()
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        return None
+
+
+
+    def get_parent_name(self):
+
+        """Return name of the parent object if any.
+
+
+
+        A parent object is identified by the first occurring dot.
+
+        """
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        _, prev_ = self.token_prev(dot_idx)
+
+        return remove_quotes(prev_.value) if prev_ is not None else None
+
+
+
+    def _get_first_name(self, idx=None, reverse=False, keywords=False,
+
+                        real_name=False):
+
+        """Returns the name of the first token with a name"""
+
+
+
+        tokens = self.tokens[idx:] if idx else self.tokens
+
+        tokens = reversed(tokens) if reverse else tokens
+
+        types = [T.Name, T.Wildcard, T.String.Symbol]
+
+
+
+        if keywords:
+
+            types.append(T.Keyword)
+
+
+
+        for token in tokens:
+
+            if token.ttype in types:
+
+                return remove_quotes(token.value)
+
+            elif isinstance(token, (Identifier, Function)):
+
+                return token.get_real_name() if real_name else token.get_name()
+
+
+
+
+
+class Statement(TokenList):
+
+    """Represents a SQL statement."""
+
+
+
+    def get_type(self):
+
+        """Returns the type of a statement.
+
+
+
+        The returned value is a string holding an upper-cased reprint of
+
+        the first DML or DDL keyword. If the first token in this group
+
+        isn't a DML or DDL keyword "UNKNOWN" is returned.
+
+
+
+        Whitespaces and comments at the beginning of the statement
+
+        are ignored.
+
+        """
+
+        token = self.token_first(skip_cm=True)
+
+        if token is None:
+
+            # An "empty" statement that either has not tokens at all
+
+            # or only whitespace tokens.
+
+            return 'UNKNOWN'
+
+
+
+        elif token.ttype in (T.Keyword.DML, T.Keyword.DDL):
+
+            return token.normalized
+
+
+
+        elif token.ttype == T.Keyword.CTE:
+
+            # The WITH keyword should be followed by either an Identifier or
+
+            # an IdentifierList containing the CTE definitions;  the actual
+
+            # DML keyword (e.g. SELECT, INSERT) will follow next.
+
+            tidx = self.token_index(token)
+
+            while tidx is not None:
+
+                tidx, token = self.token_next(tidx, skip_ws=True)
+
+                if isinstance(token, (Identifier, IdentifierList)):
+
+                    tidx, token = self.token_next(tidx, skip_ws=True)
+
+
+
+                    if token is not None \
+
+                            and token.ttype == T.Keyword.DML:
+
+                        return token.normalized
+
+
+
+        # Hmm, probably invalid syntax, so return unknown.
+
+        return 'UNKNOWN'
+
+
+
+
+
+class Identifier(NameAliasMixin, TokenList):
+
+    """Represents an identifier.
+
+
+
+    Identifiers may have aliases or typecasts.
+
+    """
+
+
+
+    def is_wildcard(self):
+
+        """Return ``True`` if this identifier contains a wildcard."""
+
+        _, token = self.token_next_by(t=T.Wildcard)
+
+        return token is not None
+
+
+
+    def get_typecast(self):
+
+        """Returns the typecast or ``None`` of this object as a string."""
+
+        midx, marker = self.token_next_by(m=(T.Punctuation, '::'))
+
+        nidx, next_ = self.token_next(midx, skip_ws=False)
+
+        return next_.value if next_ else None
+
+
+
+    def get_ordering(self):
+
+        """Returns the ordering or ``None`` as uppercase string."""
+
+        _, ordering = self.token_next_by(t=T.Keyword.Order)
+
+        return ordering.normalized if ordering else None
+
+
+
+    def get_array_indices(self):
+
+        """Returns an iterator of index token lists"""
+
+
+
+        for token in self.tokens:
+
+            if isinstance(token, SquareBrackets):
+
+                # Use [1:-1] index to discard the square brackets
+
+                yield token.tokens[1:-1]
+
+
+
+
+
+class IdentifierList(TokenList):
+
+    """A list of :class:`~sqlparse.sql.Identifier`\'s."""
+
+
+
+    def get_identifiers(self):
+
+        """Returns the identifiers.
+
+
+
+        Whitespaces and punctuations are not included in this generator.
+
+        """
+
+        for token in self.tokens:
+
+            if not (token.is_whitespace or token.match(T.Punctuation, ',')):
+
+                yield token
+
+
+
+
+
+class TypedLiteral(TokenList):
+
+    """A typed literal, such as "date '2001-09-28'" or "interval '2 hours'"."""
+
+    M_OPEN = [(T.Name.Builtin, None), (T.Keyword, "TIMESTAMP")]
+
+    M_CLOSE = T.String.Single, None
+
+    M_EXTEND = T.Keyword, ("DAY", "HOUR", "MINUTE", "MONTH", "SECOND", "YEAR")
+
+
+
+
+
+class Parenthesis(TokenList):
+
+    """Tokens between parenthesis."""
+
+    M_OPEN = T.Punctuation, '('
+
+    M_CLOSE = T.Punctuation, ')'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class SquareBrackets(TokenList):
+
+    """Tokens between square brackets"""
+
+    M_OPEN = T.Punctuation, '['
+
+    M_CLOSE = T.Punctuation, ']'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class Assignment(TokenList):
+
+    """An assignment like 'var := val;'"""
+
+
+
+
+
+class If(TokenList):
+
+    """An 'if' clause with possible 'else if' or 'else' parts."""
+
+    M_OPEN = T.Keyword, 'IF'
+
+    M_CLOSE = T.Keyword, 'END IF'
+
+
+
+
+
+class For(TokenList):
+
+    """A 'FOR' loop."""
+
+    M_OPEN = T.Keyword, ('FOR', 'FOREACH')
+
+    M_CLOSE = T.Keyword, 'END LOOP'
+
+
+
+
+
+class Comparison(TokenList):
+
+    """A comparison used for example in WHERE clauses."""
+
+
+
+    @property
+
+    def left(self):
+
+        return self.tokens[0]
+
+
+
+    @property
+
+    def right(self):
+
+        return self.tokens[-1]
+
+
+
+
+
+class Comment(TokenList):
+
+    """A comment."""
+
+
+
+    def is_multiline(self):
+
+        return self.tokens and self.tokens[0].ttype == T.Comment.Multiline
+
+
+
+
+
+class Where(TokenList):
+
+    """A WHERE clause."""
+
+    M_OPEN = T.Keyword, 'WHERE'
+
+    M_CLOSE = T.Keyword, (
+
+        'ORDER BY', 'GROUP BY', 'LIMIT', 'UNION', 'UNION ALL', 'EXCEPT',
+
+        'HAVING', 'RETURNING', 'INTO')
+
+
+
+
+
+class Having(TokenList):
+
+    """A HAVING clause."""
+
+    M_OPEN = T.Keyword, 'HAVING'
+
+    M_CLOSE = T.Keyword, ('ORDER BY', 'LIMIT')
+
+
+
+
+
+class Case(TokenList):
+
+    """A CASE statement with one or more WHEN and possibly an ELSE part."""
+
+    M_OPEN = T.Keyword, 'CASE'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+    def get_cases(self, skip_ws=False):
+
+        """Returns a list of 2-tuples (condition, value).
+
+
+
+        If an ELSE exists condition is None.
+
+        """
+
+        CONDITION = 1
+
+        VALUE = 2
+
+
+
+        ret = []
+
+        mode = CONDITION
+
+
+
+        for token in self.tokens:
+
+            # Set mode from the current statement
+
+            if token.match(T.Keyword, 'CASE'):
+
+                continue
+
+
+
+            elif skip_ws and token.ttype in T.Whitespace:
+
+                continue
+
+
+
+            elif token.match(T.Keyword, 'WHEN'):
+
+                ret.append(([], []))
+
+                mode = CONDITION
+
+
+
+            elif token.match(T.Keyword, 'THEN'):
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'ELSE'):
+
+                ret.append((None, []))
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'END'):
+
+                mode = None
+
+
+
+            # First condition without preceding WHEN
+
+            if mode and not ret:
+
+                ret.append(([], []))
+
+
+
+            # Append token depending of the current mode
+
+            if mode == CONDITION:
+
+                ret[-1][0].append(token)
+
+
+
+            elif mode == VALUE:
+
+                ret[-1][1].append(token)
+
+
+
+        # Return cases list
+
+        return ret
+
+
+
+
+
+class Function(NameAliasMixin, TokenList):
+
+    """A function or procedure call."""
+
+
+
+    def get_parameters(self):
+
+        """Return a list of parameters."""
+
+        parenthesis = self.tokens[-1]
+
+        result = []
+
+        for token in parenthesis.tokens:
+
+            if isinstance(token, IdentifierList):
+
+                return token.get_identifiers()
+
+            elif imt(token, i=(Function, Identifier, TypedLiteral),
+
+                     t=T.Literal):
+
+                result.append(token)
+
+        return result
+
+
+
+
+
+class Begin(TokenList):
+
+    """A BEGIN/END block."""
+
+    M_OPEN = T.Keyword, 'BEGIN'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+
+
+class Operation(TokenList):
+
+    """Grouping of operations"""
+
+
+
+
+
+class Values(TokenList):
+
+    """Grouping of values"""
+
+
+
+
+
+class Command(TokenList):
+
+    """Grouping of CLI commands."""
+
+```
+
+Tokens: 37k sent, 4.9k received.
+
+AUTHORS
+
+TODO
+path/to/sqlparse/sql.py
+
+```
+#
+
+# Copyright (C) 2009-2020 the sqlparse authors and contributors
+
+# <see AUTHORS file>
+
+#
+
+# This module is part of python-sqlparse and is released under
+
+# the BSD License: https://opensource.org/licenses/BSD-3-Clause
+
+
+
+"""This module contains classes representing syntactical elements of SQL."""
+
+
+
+import re
+
+
+
+from sqlparse import tokens as T
+
+from sqlparse.utils import imt, remove_quotes
+
+
+
+
+
+class NameAliasMixin:
+
+    """Implements get_real_name and get_alias."""
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        # a.b
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        return self._get_first_name(dot_idx, real_name=True)
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+
+
+        # "name AS alias"
+
+        kw_idx, kw = self.token_next_by(m=(T.Keyword, 'AS'))
+
+        if kw is not None:
+
+            return self._get_first_name(kw_idx + 1, keywords=True)
+
+
+
+        # "name alias" or "complicated column expression alias"
+
+        _, ws = self.token_next_by(t=T.Whitespace)
+
+        if len(self.tokens) > 2 and ws is not None:
+
+            return self._get_first_name(reverse=True)
+
+
+
+
+
+class Token:
+
+    """Base class for all other classes in this module.
+
+
+
+    It represents a single token and has two instance attributes:
+
+    ``value`` is the unchanged value of the token and ``ttype`` is
+
+    the type of the token.
+
+    """
+
+
+
+    __slots__ = ('value', 'ttype', 'parent', 'normalized', 'is_keyword',
+
+                 'is_group', 'is_whitespace')
+
+
+
+    def __init__(self, ttype, value):
+
+        value = str(value)
+
+        self.value = value
+
+        self.ttype = ttype
+
+        self.parent = None
+
+        self.is_group = False
+
+        self.is_keyword = ttype in T.Keyword
+
+        self.is_whitespace = self.ttype in T.Whitespace
+
+        self.normalized = value.upper() if self.is_keyword else value
+
+
+
+    def __str__(self):
+
+        return self.value
+
+
+
+    # Pending tokenlist __len__ bug fix
+
+    # def __len__(self):
+
+    #     return len(self.value)
+
+
+
+    def __repr__(self):
+
+        cls = self._get_repr_name()
+
+        value = self._get_repr_value()
+
+
+
+        q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+        return "<{cls} {q}{value}{q} at 0x{id:2X}>".format(
+
+            id=id(self), **locals())
+
+
+
+    def _get_repr_name(self):
+
+        return str(self.ttype).split('.')[-1]
+
+
+
+    def _get_repr_value(self):
+
+        raw = str(self)
+
+        if len(raw) > 7:
+
+            raw = raw[:6] + '...'
+
+        return re.sub(r'\s+', ' ', raw)
+
+
+
+    def flatten(self):
+
+        """Resolve subgroups."""
+
+        yield self
+
+
+
+    def match(self, ttype, values, regex=False):
+
+        """Checks whether the token matches the given arguments.
+
+
+
+        *ttype* is a token type. If this token doesn't match the given token
+
+        type.
+
+        *values* is a list of possible values for this token. The values
+
+        are OR'ed together so if only one of the values matches ``True``
+
+        is returned. Except for keyword tokens the comparison is
+
+        case-sensitive. For convenience it's OK to pass in a single string.
+
+        If *regex* is ``True`` (default is ``False``) the given values are
+
+        treated as regular expressions.
+
+        """
+
+        type_matched = self.ttype is ttype
+
+        if not type_matched or values is None:
+
+            return type_matched
+
+
+
+        if isinstance(values, str):
+
+            values = (values,)
+
+
+
+        if regex:
+
+            # TODO: Add test for regex with is_keyboard = false
+
+            flag = re.IGNORECASE if self.is_keyword else 0
+
+            values = (re.compile(v, flag) for v in values)
+
+
+
+            for pattern in values:
+
+                if pattern.search(self.normalized):
+
+                    return True
+
+            return False
+
+
+
+        if self.is_keyword:
+
+            values = (v.upper() for v in values)
+
+
+
+        return self.normalized in values
+
+
+
+    def within(self, group_cls):
+
+        """Returns ``True`` if this token is within *group_cls*.
+
+
+
+        Use this method for example to check if an identifier is within
+
+        a function: ``t.within(sql.Function)``.
+
+        """
+
+        parent = self.parent
+
+        while parent:
+
+            if isinstance(parent, group_cls):
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+    def is_child_of(self, other):
+
+        """Returns ``True`` if this token is a direct child of *other*."""
+
+        return self.parent == other
+
+
+
+    def has_ancestor(self, other):
+
+        """Returns ``True`` if *other* is in this tokens ancestry."""
+
+        parent = self.parent
+
+        while parent:
+
+            if parent == other:
+
+                return True
+
+            parent = parent.parent
+
+        return False
+
+
+
+
+
+class TokenList(Token):
+
+    """A group of tokens.
+
+
+
+    It has an additional instance attribute ``tokens`` which holds a
+
+    list of child-tokens.
+
+    """
+
+
+
+    __slots__ = 'tokens'
+
+
+
+    def __init__(self, tokens=None):
+
+        self.tokens = tokens or []
+
+        [setattr(token, 'parent', self) for token in self.tokens]
+
+        super().__init__(None, str(self))
+
+        self.is_group = True
+
+
+
+    def __str__(self):
+
+        return ''.join(token.value for token in self.flatten())
+
+
+
+    # weird bug
+
+    # def __len__(self):
+
+    #     return len(self.tokens)
+
+
+
+    def __iter__(self):
+
+        return iter(self.tokens)
+
+
+
+    def __getitem__(self, item):
+
+        return self.tokens[item]
+
+
+
+    def _get_repr_name(self):
+
+        return type(self).__name__
+
+
+
+    def _pprint_tree(self, max_depth=None, depth=0, f=None, _pre=''):
+
+        """Pretty-print the object tree."""
+
+        token_count = len(self.tokens)
+
+        for idx, token in enumerate(self.tokens):
+
+            cls = token._get_repr_name()
+
+            value = token._get_repr_value()
+
+
+
+            last = idx == (token_count - 1)
+
+            pre = '`- ' if last else '|- '
+
+
+
+            q = '"' if value.startswith("'") and value.endswith("'") else "'"
+
+            print("{_pre}{pre}{idx} {cls} {q}{value}{q}"
+
+                  .format(**locals()), file=f)
+
+
+
+            if token.is_group and (max_depth is None or depth < max_depth):
+
+                parent_pre = '   ' if last else '|  '
+
+                token._pprint_tree(max_depth, depth + 1, f, _pre + parent_pre)
+
+
+
+    def get_token_at_offset(self, offset):
+
+        """Returns the token that is on position offset."""
+
+        idx = 0
+
+        for token in self.flatten():
+
+            end = idx + len(token.value)
+
+            if idx <= offset < end:
+
+                return token
+
+            idx = end
+
+
+
+    def flatten(self):
+
+        """Generator yielding ungrouped tokens.
+
+
+
+        This method is recursively called for all child tokens.
+
+        """
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield from token.flatten()
+
+            else:
+
+                yield token
+
+
+
+    def get_sublists(self):
+
+        for token in self.tokens:
+
+            if token.is_group:
+
+                yield token
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens
+
+
+
+    def _token_matching(self, funcs, start=0, end=None, reverse=False):
+
+        """next token that match functions"""
+
+        if start is None:
+
+            return None
+
+
+
+        if not isinstance(funcs, (list, tuple)):
+
+            funcs = (funcs,)
+
+
+
+        if reverse:
+
+            assert end is None
+
+            indexes = range(start - 2, -1, -1)
+
+        else:
+
+            if end is None:
+
+                end = len(self.tokens)
+
+            indexes = range(start, end)
+
+        for idx in indexes:
+
+            token = self.tokens[idx]
+
+            for func in funcs:
+
+                if func(token):
+
+                    return idx, token
+
+        return None, None
+
+
+
+    def token_first(self, skip_ws=True, skip_cm=False):
+
+        """Returns the first child token.
+
+
+
+        If *skip_ws* is ``True`` (the default), whitespace
+
+        tokens are ignored.
+
+
+
+        if *skip_cm* is ``True`` (default: ``False``), comments are
+
+        ignored too.
+
+        """
+
+        # this on is inconsistent, using Comment instead of T.Comment...
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher)[1]
+
+
+
+    def token_next_by(self, i=None, m=None, t=None, idx=-1, end=None):
+
+        idx += 1
+
+        return self._token_matching(lambda tk: imt(tk, i, m, t), idx, end)
+
+
+
+    def token_not_matching(self, funcs, idx):
+
+        funcs = (funcs,) if not isinstance(funcs, (list, tuple)) else funcs
+
+        funcs = [lambda tk: not func(tk) for func in funcs]
+
+        return self._token_matching(funcs, idx)
+
+
+
+    def token_matching(self, funcs, idx):
+
+        return self._token_matching(funcs, idx)[1]
+
+
+
+    def token_prev(self, idx, skip_ws=True, skip_cm=False):
+
+        """Returns the previous token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no previous token.
+
+        """
+
+        return self.token_next(idx, skip_ws, skip_cm, _reverse=True)
+
+
+
+    # TODO: May need to re-add default value to idx
+
+    def token_next(self, idx, skip_ws=True, skip_cm=False, _reverse=False):
+
+        """Returns the next token relative to *idx*.
+
+
+
+        If *skip_ws* is ``True`` (the default) whitespace tokens are ignored.
+
+        If *skip_cm* is ``True`` comments are ignored.
+
+        ``None`` is returned if there's no next token.
+
+        """
+
+        if idx is None:
+
+            return None, None
+
+        idx += 1  # alot of code usage current pre-compensates for this
+
+
+
+        def matcher(tk):
+
+            return not ((skip_ws and tk.is_whitespace)
+
+                        or (skip_cm and imt(tk, t=T.Comment, i=Comment)))
+
+        return self._token_matching(matcher, idx, reverse=_reverse)
+
+
+
+    def token_index(self, token, start=0):
+
+        """Return list index of token."""
+
+        start = start if isinstance(start, int) else self.token_index(start)
+
+        return start + self.tokens[start:].index(token)
+
+
+
+    def group_tokens(self, grp_cls, start, end, include_end=True,
+
+                     extend=False):
+
+        """Replace tokens by an instance of *grp_cls*."""
+
+        start_idx = start
+
+        start = self.tokens[start_idx]
+
+
+
+        end_idx = end + include_end
+
+
+
+        # will be needed later for new group_clauses
+
+        # while skip_ws and tokens and tokens[-1].is_whitespace:
+
+        #     tokens = tokens[:-1]
+
+
+
+        if extend and isinstance(start, grp_cls):
+
+            subtokens = self.tokens[start_idx + 1:end_idx]
+
+
+
+            grp = start
+
+            grp.tokens.extend(subtokens)
+
+            del self.tokens[start_idx + 1:end_idx]
+
+            grp.value = str(start)
+
+        else:
+
+            subtokens = self.tokens[start_idx:end_idx]
+
+            grp = grp_cls(subtokens)
+
+            self.tokens[start_idx:end_idx] = [grp]
+
+            grp.parent = self
+
+
+
+        for token in subtokens:
+
+            token.parent = grp
+
+
+
+        return grp
+
+
+
+    def insert_before(self, where, token):
+
+        """Inserts *token* before *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        token.parent = self
+
+        self.tokens.insert(where, token)
+
+
+
+    def insert_after(self, where, token, skip_ws=True):
+
+        """Inserts *token* after *where*."""
+
+        if not isinstance(where, int):
+
+            where = self.token_index(where)
+
+        nidx, next_ = self.token_next(where, skip_ws=skip_ws)
+
+        token.parent = self
+
+        if next_ is None:
+
+            self.tokens.append(token)
+
+        else:
+
+            self.tokens.insert(nidx, token)
+
+
+
+    def has_alias(self):
+
+        """Returns ``True`` if an alias is present."""
+
+        return self.get_alias() is not None
+
+
+
+    def get_alias(self):
+
+        """Returns the alias for this identifier or ``None``."""
+
+        return None
+
+
+
+    def get_name(self):
+
+        """Returns the name of this identifier.
+
+
+
+        This is either it's alias or it's real name. The returned valued can
+
+        be considered as the name under which the object corresponding to
+
+        this identifier is known within the current statement.
+
+        """
+
+        return self.get_alias() or self.get_real_name()
+
+
+
+    def get_real_name(self):
+
+        """Returns the real name (object name) of this identifier."""
+
+        return None
+
+
+
+    def get_parent_name(self):
+
+        """Return name of the parent object if any.
+
+
+
+        A parent object is identified by the first occurring dot.
+
+        """
+
+        dot_idx, _ = self.token_next_by(m=(T.Punctuation, '.'))
+
+        _, prev_ = self.token_prev(dot_idx)
+
+        return remove_quotes(prev_.value) if prev_ is not None else None
+
+
+
+    def _get_first_name(self, idx=None, reverse=False, keywords=False,
+
+                        real_name=False):
+
+        """Returns the name of the first token with a name"""
+
+
+
+        tokens = self.tokens[idx:] if idx else self.tokens
+
+        tokens = reversed(tokens) if reverse else tokens
+
+        types = [T.Name, T.Wildcard, T.String.Symbol]
+
+
+
+        if keywords:
+
+            types.append(T.Keyword)
+
+
+
+        for token in tokens:
+
+            if token.ttype in types:
+
+                return remove_quotes(token.value)
+
+            elif isinstance(token, (Identifier, Function)):
+
+                return token.get_real_name() if real_name else token.get_name()
+
+
+
+
+
+class Statement(TokenList):
+
+    """Represents a SQL statement."""
+
+
+
+    def get_type(self):
+
+        """Returns the type of a statement.
+
+
+
+        The returned value is a string holding an upper-cased reprint of
+
+        the first DML or DDL keyword. If the first token in this group
+
+        isn't a DML or DDL keyword "UNKNOWN" is returned.
+
+
+
+        Whitespaces and comments at the beginning of the statement
+
+        are ignored.
+
+        """
+
+        token = self.token_first(skip_cm=True)
+
+        if token is None:
+
+            # An "empty" statement that either has not tokens at all
+
+            # or only whitespace tokens.
+
+            return 'UNKNOWN'
+
+
+
+        elif token.ttype in (T.Keyword.DML, T.Keyword.DDL):
+
+            return token.normalized
+
+
+
+        elif token.ttype == T.Keyword.CTE:
+
+            # The WITH keyword should be followed by either an Identifier or
+
+            # an IdentifierList containing the CTE definitions;  the actual
+
+            # DML keyword (e.g. SELECT, INSERT) will follow next.
+
+            tidx = self.token_index(token)
+
+            while tidx is not None:
+
+                tidx, token = self.token_next(tidx, skip_ws=True)
+
+                if isinstance(token, (Identifier, IdentifierList)):
+
+                    tidx, token = self.token_next(tidx, skip_ws=True)
+
+
+
+                    if token is not None \
+
+                            and token.ttype == T.Keyword.DML:
+
+                        return token.normalized
+
+
+
+        # Hmm, probably invalid syntax, so return unknown.
+
+        return 'UNKNOWN'
+
+
+
+
+
+class Identifier(NameAliasMixin, TokenList):
+
+    """Represents an identifier.
+
+
+
+    Identifiers may have aliases or typecasts.
+
+    """
+
+
+
+    def is_wildcard(self):
+
+        """Return ``True`` if this identifier contains a wildcard."""
+
+        _, token = self.token_next_by(t=T.Wildcard)
+
+        return token is not None
+
+
+
+    def get_typecast(self):
+
+        """Returns the typecast or ``None`` of this object as a string."""
+
+        midx, marker = self.token_next_by(m=(T.Punctuation, '::'))
+
+        nidx, next_ = self.token_next(midx, skip_ws=False)
+
+        return next_.value if next_ else None
+
+
+
+    def get_ordering(self):
+
+        """Returns the ordering or ``None`` as uppercase string."""
+
+        _, ordering = self.token_next_by(t=T.Keyword.Order)
+
+        return ordering.normalized if ordering else None
+
+
+
+    def get_array_indices(self):
+
+        """Returns an iterator of index token lists"""
+
+
+
+        for token in self.tokens:
+
+            if isinstance(token, SquareBrackets):
+
+                # Use [1:-1] index to discard the square brackets
+
+                yield token.tokens[1:-1]
+
+
+
+
+
+class IdentifierList(TokenList):
+
+    """A list of :class:`~sqlparse.sql.Identifier`\'s."""
+
+
+
+    def get_identifiers(self):
+
+        """Returns the identifiers.
+
+
+
+        Whitespaces and punctuations are not included in this generator.
+
+        """
+
+        for token in self.tokens:
+
+            if not (token.is_whitespace or token.match(T.Punctuation, ',')):
+
+                yield token
+
+
+
+
+
+class TypedLiteral(TokenList):
+
+    """A typed literal, such as "date '2001-09-28'" or "interval '2 hours'"."""
+
+    M_OPEN = [(T.Name.Builtin, None), (T.Keyword, "TIMESTAMP")]
+
+    M_CLOSE = T.String.Single, None
+
+    M_EXTEND = T.Keyword, ("DAY", "HOUR", "MINUTE", "MONTH", "SECOND", "YEAR")
+
+
+
+
+
+class Parenthesis(TokenList):
+
+    """Tokens between parenthesis."""
+
+    M_OPEN = T.Punctuation, '('
+
+    M_CLOSE = T.Punctuation, ')'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class SquareBrackets(TokenList):
+
+    """Tokens between square brackets"""
+
+    M_OPEN = T.Punctuation, '['
+
+    M_CLOSE = T.Punctuation, ']'
+
+
+
+    @property
+
+    def _groupable_tokens(self):
+
+        return self.tokens[1:-1]
+
+
+
+
+
+class Assignment(TokenList):
+
+    """An assignment like 'var := val;'"""
+
+
+
+
+
+class If(TokenList):
+
+    """An 'if' clause with possible 'else if' or 'else' parts."""
+
+    M_OPEN = T.Keyword, 'IF'
+
+    M_CLOSE = T.Keyword, 'END IF'
+
+
+
+
+
+class For(TokenList):
+
+    """A 'FOR' loop."""
+
+    M_OPEN = T.Keyword, ('FOR', 'FOREACH')
+
+    M_CLOSE = T.Keyword, 'END LOOP'
+
+
+
+
+
+class Comparison(TokenList):
+
+    """A comparison used for example in WHERE clauses."""
+
+
+
+    @property
+
+    def left(self):
+
+        return self.tokens[0]
+
+
+
+    @property
+
+    def right(self):
+
+        return self.tokens[-1]
+
+
+
+
+
+class Comment(TokenList):
+
+    """A comment."""
+
+
+
+    def is_multiline(self):
+
+        return self.tokens and self.tokens[0].ttype == T.Comment.Multiline
+
+
+
+
+
+class Where(TokenList):
+
+    """A WHERE clause."""
+
+    M_OPEN = T.Keyword, 'WHERE'
+
+    M_CLOSE = T.Keyword, (
+
+        'ORDER BY', 'GROUP BY', 'LIMIT', 'UNION', 'UNION ALL', 'EXCEPT',
+
+        'HAVING', 'RETURNING', 'INTO')
+
+
+
+
+
+class Having(TokenList):
+
+    """A HAVING clause."""
+
+    M_OPEN = T.Keyword, 'HAVING'
+
+    M_CLOSE = T.Keyword, ('ORDER BY', 'LIMIT')
+
+
+
+
+
+class Case(TokenList):
+
+    """A CASE statement with one or more WHEN and possibly an ELSE part."""
+
+    M_OPEN = T.Keyword, 'CASE'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+    def get_cases(self, skip_ws=False):
+
+        """Returns a list of 2-tuples (condition, value).
+
+
+
+        If an ELSE exists condition is None.
+
+        """
+
+        CONDITION = 1
+
+        VALUE = 2
+
+
+
+        ret = []
+
+        mode = CONDITION
+
+
+
+        for token in self.tokens:
+
+            # Set mode from the current statement
+
+            if token.match(T.Keyword, 'CASE'):
+
+                continue
+
+
+
+            elif skip_ws and token.ttype in T.Whitespace:
+
+                continue
+
+
+
+            elif token.match(T.Keyword, 'WHEN'):
+
+                ret.append(([], []))
+
+                mode = CONDITION
+
+
+
+            elif token.match(T.Keyword, 'THEN'):
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'ELSE'):
+
+                ret.append((None, []))
+
+                mode = VALUE
+
+
+
+            elif token.match(T.Keyword, 'END'):
+
+                mode = None
+
+
+
+            # First condition without preceding WHEN
+
+            if mode and not ret:
+
+                ret.append(([], []))
+
+
+
+            # Append token depending of the current mode
+
+            if mode == CONDITION:
+
+                ret[-1][0].append(token)
+
+
+
+            elif mode == VALUE:
+
+                ret[-1][1].append(token)
+
+
+
+        # Return cases list
+
+        return ret
+
+
+
+
+
+class Function(NameAliasMixin, TokenList):
+
+    """A function or procedure call."""
+
+
+
+    def get_parameters(self):
+
+        """Return a list of parameters."""
+
+        parenthesis = self.tokens[-1]
+
+        result = []
+
+        for token in parenthesis.tokens:
+
+            if isinstance(token, IdentifierList):
+
+                return token.get_identifiers()
+
+            elif imt(token, i=(Function, Identifier, TypedLiteral),
+
+                     t=T.Literal):
+
+                result.append(token)
+
+        return result
+
+
+
+
+
+class Begin(TokenList):
+
+    """A BEGIN/END block."""
+
+    M_OPEN = T.Keyword, 'BEGIN'
+
+    M_CLOSE = T.Keyword, 'END'
+
+
+
+
+
+class Operation(TokenList):
+
+    """Grouping of operations"""
+
+
+
+
+
+class Values(TokenList):
+
+    """Grouping of values"""
+
+
+
+
+
+class Command(TokenList):
+
+    """Grouping of CLI commands."""
+
+```
+
+Tokens: 44k sent, 4.9k received.
+
+path/to/sqlparse/sql.py
+Applied edit to path/to/sqlparse/sql.py
+Commit 0282320 fix: correct parsing of expressions with OVER clause
+You can use /undo to undo and discard each aider commit.
+
+AUTHORS
+TODO
+path/to/sqlparse/sql.py
+sqlparse/engine/grouping.py
+sqlparse/sql.py
+> 
+..............................................................x......... [ 15%]
+....x................................................................... [ 31%]
+........................................................................ [ 47%]
+........................................................................ [ 63%]
+...........................................................x............ [ 79%]
+........................................................................ [ 95%]
+.....................                                                    [100%]
+450 passed, 3 xfailed in 0.96s
+
+AUTHORS
+TODO
+path/to/sqlparse/sql.py
+sqlparse/engine/grouping.py
+sqlparse/sql.py
+> 
+Dropping all files from the chat session.
+
+> 
+
+
+> 
+
+You can use /undo to undo and discard each aider commit.
+
+> 
+
+
+> 
