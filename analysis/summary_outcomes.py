@@ -14,7 +14,7 @@ def api(params):
     return json.load(urllib.request.urlopen(req, timeout=60))["data"]
 
 out = {}
-for env in ("sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2"):
+for env in ("sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2", "sentry-aider-nemo-stock", "sentry-aider-nemo-keep"):
     try: rows = api([("query", "span.op:aider.summary_result"), ("environment", env), ("field", "gen_ai.conversation.id"), ("field", "span.description"), ("field", "count()"), ("sort", "gen_ai.conversation.id")])
     except urllib.error.HTTPError: continue   # environment not in Sentry (yet)
     if not rows: continue

@@ -57,7 +57,9 @@ def chats_for(env, logs):
         c["hidden_cost_usd"] = round(sum(v["cost_usd"] for n, v in k.items() if n != "answer"), 4)
         c["preamble_usd"] = round(c["calls"] * PREAMBLE * PRICE_IN, 4)
         c["list_usd"] = round(sum(v["list_usd"] for v in k.values()), 4)  # Sentry's token counts at Haiku's list price
-    return {s: dict(c, env=env) for s, c in chats.items() if c.get("aider_said_session_cost") is not None}, errs
+    # a chat counts if aider printed its session cost, or, for a model aider has no price for (Nemotron), printed no cost line at all
+    has_log = lambda s: Path(logs, f"{s}.out").exists() and "Cost: " not in Path(logs, f"{s}.out").read_text(errors="replace")
+    return {s: dict(c, env=env) for s, c in chats.items() if c.get("aider_said_session_cost") is not None or has_log(s)}, errs
 
 
 def main(envs, logss, out):
@@ -83,8 +85,8 @@ def main(envs, logss, out):
     allc["max_chat_diff"] = round(max(diffs), 4) if diffs else None
     if allc["sentry_cost_usd"]:
         allc["said_share_of_sentry"] = round(allc["aider_said_session_cost"] / allc["sentry_cost_usd"], 4)
-        under = [1 - c["aider_said_session_cost"] / c["sentry_cost_usd"] for c in done.values() if c["sentry_cost_usd"]]
-        allc["under_min"], allc["under_max"] = round(min(under), 4), round(max(under), 4)
+        under = [1 - c["aider_said_session_cost"] / c["sentry_cost_usd"] for c in done.values() if c["sentry_cost_usd"] and c["aider_said_session_cost"] is not None]
+        if under: allc["under_min"], allc["under_max"] = round(min(under), 4), round(max(under), 4)
     json.dump({"env": env, "all": allc, "chats": dict(sorted(done.items(), key=lambda x: int(x[0][1:]) if x[0][1:].isdigit() else 0)),
                "note": "Sentry-side numbers are the gen_ai.chat spans of Sentry's LiteLLM integration, priced by Sentry; aider_said is the last session cost aider printed in that chat."},
               open(out, "w"), indent=1)
