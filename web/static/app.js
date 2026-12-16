@@ -53,8 +53,8 @@ async function boot() {
   }).catch(() => {});
   fetch("data/sessions_sentry.json").then(x => x.ok ? x.json() : null).then(s => {
     if (!s) return; const a = s.all, p = $("haiku");
-    const h1 = $("h1"); if (h1) h1.textContent = "aider said $" + a.aider_said_session_cost.toFixed(2) + ". Its Sentry traces add up to $" + a.sentry_cost_usd.toFixed(2) + ".";
-    p.innerHTML = a.chats + " scripted aider chats on Claude Haiku 4.5, traced with Sentry. <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is " + a.hidden_calls + " calls aider never showed you: commit messages and chat summaries. The rest is aider estimating its own answers' tokens low.";
+    /* h1 leads with the summary finding (static in index.html) */
+    p.innerHTML = "And the cost aider prints leaves those calls out: over " + a.chats + " scripted chats on Claude Haiku 4.5 it printed $" + a.aider_said_session_cost.toFixed(2) + ", while Sentry's token counts come to $" + a.sentry_cost_usd.toFixed(2) + ". <b>$" + a.hidden_cost_usd.toFixed(2) + "</b> of the gap is " + a.hidden_calls + " calls aider never showed you: commit messages and chat summaries. The rest is aider estimating its own answers' tokens low.";
     p.hidden = false; sentryTable(s);
     return fetch("data/sessions_sentry_fix.json").then(x => x.ok ? x.json() : null).then(f => {
       if (!f || f.all.wrapper_said == null) return; const x = f.all, q = $("fixline"); if (!q) return; q.hidden = false;
