@@ -528,6 +528,10 @@ async def trace_page(request):
         rows.append("<tr%s><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>" % (' class="h"' if hidden else "", _h(s.get("span.op", "")),
             _h(s.get("span.description", "")), _h(kind.replace("_", " ") + (" (hidden)" if hidden else "")), "" if it is None else f"{int(it):,}",
             "" if s.get("gen_ai.usage.output_tokens") is None else f"{int(s['gen_ai.usage.output_tokens']):,}", _h(s.get("span.status", ""))))
+    spans_ = j.get("spans") or []
+    if any(s.get("relay.call_kind") for s in spans_): h1, src_ = "The spans the relay sent to Sentry for one run", "<p>Recorded by the relay between aider and the model, with each call's token counts as the API returned them. The same run also has an in-process trace from sentry_aider.py inside aider; the two count the quit-time summary calls differently (aider issue #3700).</p>"
+    elif any(s.get("aider.call_kind") for s in spans_): h1, src_ = "The spans sentry_aider.py sent to Sentry from inside aider", "<p>Recorded in process by sentry_aider.py (Sentry's LiteLLM integration plus aider's own steps). Calls aider makes after logging has shut down, at quit (aider issue #3700), reach Sentry without token counts.</p>"
+    else: h1, src_ = "The spans Sentry stored for one run", ""
     head = (f"<p>{hid} hidden {'call' if hid == 1 else 'calls'} (in red, marked hidden) carried {hin:,} of {tin:,} input tokens" + (f", and {hz} more hidden {'call has' if hz == 1 else 'calls have'} no token count on the span (rate-limited away, or answered at quit after logging had shut down, as in aider issue #3700)" if hz else "") + "." + (f" Sentry priced the model calls at ${cost:.4f}, ${hcost:.4f} of it in hidden calls." if cost else "") + "</p>" if rows else
             f"<p>{_h(j.get('error') or j.get('note') or 'No spans.')}</p>")
     tiles = ("<div class=tiles>" + f"<div><b class=red>{hid + hz}</b><span>hidden model {'call' if hid + hz == 1 else 'calls'}</span></div><div><b>{hin:,}</b><span>of {tin:,} input tokens in them</span></div>"
@@ -536,7 +540,7 @@ async def trace_page(request):
     head += ("<p class=errs><b>Errors Sentry filed on this trace:</b> " + "; ".join(f"{_h(e['title'])} ({_h(e['issue'])}, {e['events']} {'event' if e['events'] == 1 else 'events'})" for e in errs) + "</p>") if errs else ""
     body = (f"<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Trace {_h(tid)} · Unseen calls</title>"
             "<link rel=stylesheet href='../style.css'><style>h1{font-size:clamp(1.6rem,3.4vw,2.4rem)}.tl{word-break:break-all}td:nth-child(4),td:nth-child(5){text-align:right}td:nth-child(2),th:nth-child(2),td:nth-child(3),th:nth-child(3){text-align:left}.tiles{display:flex;flex-wrap:wrap;gap:10px 28px;margin:18px 0 8px}.tiles div{display:flex;flex-direction:column}.tiles b{font:600 1.9rem/1.1 var(--cond)}.tiles span{font-size:.82rem;color:var(--ink-2)}.tid{font:400 .8rem var(--mono);color:var(--ink-2)}@media(max-width:600px){th:first-child,td:first-child{display:none}.tl{word-break:normal;overflow-wrap:anywhere}}</style>"
-            f"<main><p><a href='../'>Unseen calls</a></p><h1>The spans Sentry stored for one run</h1><p class=tid>Sentry trace {_h(tid)}</p>{tiles}{head}"
+            f"<main><p><a href='../'>Unseen calls</a></p><h1>{_h(h1)}</h1><p class=tid>Sentry trace {_h(tid)}</p>{src_}{tiles}{head}"
             "<div class=tbl-wrap><table><thead><tr><th>op</th><th>name</th><th>call kind</th><th>tokens in</th><th>tokens out</th><th>status</th></tr></thead><tbody>" + "".join(rows) +
             f"</tbody></table></div><footer><p>Read live from Sentry's API ({_h(j.get('source', 'Sentry'))}). <a href='../api/trace/{_h(tid)}'>Same data as JSON</a>.</p></footer></main>")
     return HTMLResponse(body, status_code=code if code != 200 else 200)
