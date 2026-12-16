@@ -112,6 +112,13 @@ async def upstream(method_post, *a, body=None, wait=None, **kw):
                 if i < MAX_RETRIES and ABSORB_429:
                     d = min(60, 2 * 2 ** i); info["backoff_s"] += d; await asyncio.sleep(d); continue
                 return e, info
+            if r.status_code == 429 and _primary(body) and info.get("p429", 0) < 3:   # a rate limit on the run's own model: wait and ask it again, don't switch models over it
+                try: await r.aclose()
+                except Exception: pass
+                info["p429"] = info.get("p429", 0) + 1; info["r429"] += 1
+                ra = r.headers.get("retry-after")
+                d = float(ra) if ra and ra.replace('.', '', 1).isdigit() else 5 * 2 ** (info["p429"] - 1)
+                info["backoff_s"] += d; await asyncio.sleep(min(d, 30)); continue
             if (r.status_code == 429 or r.status_code >= 500) and _primary(body):
                 try: await r.aclose()
                 except Exception: pass
