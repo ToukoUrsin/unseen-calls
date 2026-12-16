@@ -214,7 +214,10 @@ async def cached():
     """One read at a time: concurrent requests (and the warm-up at start) share it."""
     if TOKEN and (not CACHE.get("v") or time.time() - CACHE["t"] > 60):
         if "task" not in _RUNNING or _RUNNING["task"].done(): _RUNNING["task"] = asyncio.ensure_future(_refresh())
-        if not CACHE.get("v"): await asyncio.shield(_RUNNING["task"])   # nothing read yet: wait; else answer now (read_at says when) and refresh behind it
+        if not CACHE.get("v"): await asyncio.shield(_RUNNING["task"])   # nothing read yet: wait
+        elif time.time() - CACHE["t"] > 120:   # older than two minutes: wait up to 25 s for the fresh read
+            try: await asyncio.wait_for(asyncio.shield(_RUNNING["task"]), 25)
+            except asyncio.TimeoutError: pass
     if CACHE.get("v"): return CACHE["v"]
     snap = json.loads((DATA / "verify_snapshot.json").read_text())
     snap["note"] = "Sentry's API did not answer just now (or no read token); this is the last saved answer, read at the time shown."
