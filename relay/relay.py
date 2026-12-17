@@ -35,6 +35,17 @@ RUN_MODEL = {}   # live run id -> the model every call of that run uses
 RUN_MAX_TOKENS = {}   # live run id -> answer length cap (the summary check: one rambling answer must not hold the one live slot for minutes)
 async def pick_run_model(rid):
     """Probe the forced model once (short request) unless it is cooling down; pin the run to whichever answers."""
+    if FORCE_MODEL and not FALLBACK_MODEL:   # one model only: a run starts only if it answers a one-word probe now
+        body = {"model": FORCE_MODEL, "messages": [{"role": "user", "content": "Reply with: ok"}], "max_tokens": 5}
+        if os.environ.get("NO_THINK") == "1": body["chat_template_kwargs"] = {"enable_thinking": False}
+        try:
+            r = await asyncio.wait_for(client.post(UP + "/chat/completions", json=body,
+                                                   headers={"Authorization": "Bearer " + KEY, "Content-Type": "application/json"}), PRIMARY_WAIT)
+            ok = r.status_code == 200
+        except Exception:
+            ok = False
+        RUN_MODEL[rid] = FORCE_MODEL if ok else None
+        return RUN_MODEL[rid]
     if FALLBACK_MODEL and FORCE_MODEL and time.time() >= PRIMARY_DOWN_UNTIL:
         body = {"model": FORCE_MODEL, "messages": [{"role": "user", "content": "Reply with: ok"}], "max_tokens": 5}
         if os.environ.get("NO_THINK") == "1": body["chat_template_kwargs"] = {"enable_thinking": False}

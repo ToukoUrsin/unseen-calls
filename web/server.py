@@ -182,19 +182,22 @@ async def keep_awake(rid):
 async def live_run(rid, task):
     q = LIVE[rid]["q"]
     lanes = SUM_LANES if task == SUMMARIES else LANES
-    if task == SUMMARIES: relay.RUN_MAX_TOKENS[rid] = SUM_MAX_TOKENS
+    relay.RUN_MAX_TOKENS[rid] = SUM_MAX_TOKENS if task == SUMMARIES else int(os.environ.get("LIVE_MAX_TOKENS", "4000"))
     asyncio.create_task(keep_awake(rid))
     for lane in lanes: relay.LISTENERS[(lane, rid)] = q
     try:
         m = await relay.pick_run_model(rid)   # one model for the whole run: the recorded model if it answers, else the fallback
         if m is None:   # neither free model answered a one-word probe: say so now instead of letting aider wait minutes on a dead endpoint
-            q.put_nowait(dict(type="unavailable", t=time.time(), message="NVIDIA's free model endpoint is not answering right now (both free Nemotron models were asked for one word just now, and neither answered), so nothing ran. Try again in a few minutes. Meanwhile /verify reads every recorded number from Sentry, and /verify/summaries opens with the totals of every summary check run so far."))
+            q.put_nowait(dict(type="unavailable", t=time.time(), message="NVIDIA's free model endpoint is not answering right now (it was asked for one word just now and did not answer), so nothing ran. Try again in a few minutes. Meanwhile /verify reads every recorded number from Sentry, and /verify/summaries opens with the totals of every summary check run so far."))
             return
         STATE["last_run_model"] = m or MODEL
         q.put_nowait(dict(type="start", task=task, lanes=lanes, t=time.time(), model=m or MODEL, **({"tasks": SUM_TASKS, "environment": SUM_ENV} if task == SUMMARIES else {})))
         jobs = [run_sum_lane(rid, lane) if task == SUMMARIES else run_lane(rid, lane, task) for lane in lanes]
         for lane, x in zip(lanes, await asyncio.gather(*jobs, return_exceptions=True)):
             if isinstance(x, BaseException): print("lane crashed", lane, repr(x), flush=True); q.put_nowait(dict(type="end", harness=lane, run=rid, error=repr(x)[:200], in_tok=0, out_tok=0))
+        await asyncio.sleep(0.2)
+        if task != SUMMARIES and any(e.get("type") == "end" and e.get("exit_code") == 124 for e in LIVE[rid]["events"]):
+            q.put_nowait(dict(type="note", t=time.time(), message="NVIDIA's free model stopped answering during this run, so a lane hit the time limit. Try again in a minute; the recorded runs above and /verify read the same kind of calls from Sentry."))
     finally:
         q.put_nowait(dict(type="done", t=time.time())); STATE["last_done"] = time.time()
         for lane in lanes: relay.LISTENERS.pop((lane, rid), None)
@@ -257,7 +260,7 @@ async def events(request):
 
 async def health(request):
     a = STATE["active"]
-    return JSONResponse({"ok": True, "run_active": a is not None, "model": relay.current_model() or MODEL, "model_is": "the model the next live run tries first (it falls back if that one does not answer)", "last_run_model": STATE.get("last_run_model"), "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
+    return JSONResponse({"ok": True, "run_active": a is not None, "model": relay.current_model() or MODEL, "model_is": "the model every live run uses (a run starts only if it answers a one-word probe)", "last_run_model": STATE.get("last_run_model"), "recorded_model": MODEL, "active": a, "task": LIVE[a]["task"] if a in LIVE else None})
 
 # Read-only view of one run as Sentry stores it: the spans of a trace, fetched from Sentry's API, so a visitor can check
 # that the page draws what Sentry recorded. Sentry trace pages need a login; this needs none.

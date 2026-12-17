@@ -137,6 +137,7 @@ function attach(rid, task, note) {
   es.onmessage = e => {
     const ev = JSON.parse(e.data), run = LV.runs[ev.harness];
     if (ev.type === "unavailable") { m.textContent = ev.message; for (const l of LV.lanes) LV.runs[l].status = "not run"; }
+    else if (ev.type === "note") { m.textContent = ev.message; }
     else if (ev.type === "start") { LV.t0 = ev.t; LV.tstart = ev.t; LV.model = ev.model; for (const l of LV.lanes) LV.runs[l].status = "running"; }
     else if (ev.type === "chat" && run) {
       if (LV.t0 == null) LV.t0 = ev.t0;
