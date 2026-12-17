@@ -396,11 +396,13 @@ async def sum_all():
             ch = checks.setdefault(rid, {}).setdefault(lane, {"trace": row.get("trace")}); ch[d] = ch.get(d, 0) + n
     best = max(((rid, v) for rid, v in checks.items() if "aider" in v and "aider-keep" in v),
                key=lambda x: min(x[1]["aider"].get("summary thrown away", 0), x[1]["aider-keep"].get("summary used", 0)), default=None)
-    return out, best, len(checks)
+    clean = sum(1 for v in checks.values() if (v.get("aider") or {}).get("summary thrown away") and (v.get("aider-keep") or {}).get("summary used"))
+    return out, best, len(checks), clean
 
-def sum_all_text(tot, best, n):
+def sum_all_text(tot, best, n, clean):
     L = f"Every summary check run on this page so far ({n} in 30 days), read from Sentry now (span op aider.summary_result, environment {SUM_ENV}):\n" + \
         "".join(f"  {SUM_NAME[l]:<12} " + (", ".join(f"{d.replace('summary ', '')} {x}" for d, x in sorted((tot.get(l) or {}).items())) or "none yet") + "\n" for l in SUM_LANES)
+    if clean is not None: L += f"{clean} of the {n} checks ran cleanly (stock threw at least one summary away and the fix used at least one); the others were cut short by NVIDIA's free endpoint or a lane that made no edit.\n"
     if best:
         rid, v = best; a, b = v["aider"], v["aider-keep"]
         L += (f"One check that ran cleanly, {rid}: stock aider threw away {a.get('summary thrown away', 0)} and used {a.get('summary used', 0)} ({SITE}/trace/{a['trace']}); "
@@ -488,8 +490,8 @@ async def verify_summaries(request):
     async def gen():
         if SENTRY_READ_TOKEN:
             try:
-                tot, best, n = await sum_all()
-                yield sum_all_text(tot, best, n) + ("" if "totals" in request.query_params else "Now a fresh check, so you can watch it happen.\n\n")
+                tot, best, n, clean = await sum_all()
+                yield sum_all_text(tot, best, n, clean) + ("" if "totals" in request.query_params else "Now a fresh check, so you can watch it happen.\n\n")
             except Exception: pass
         if "totals" in request.query_params: return   # only the totals, no new run
         t_wait, said = time.time(), False
@@ -549,8 +551,8 @@ async def verify_summaries(request):
         yield "\n" + out
         if not ok and SENTRY_READ_TOKEN:
             try:
-                tot, best, n = await sum_all()
-                yield "\n" + sum_all_text(tot, best, n)
+                tot, best, n, clean = await sum_all()
+                yield "\n" + sum_all_text(tot, best, n, clean)
             except Exception as e:
                 yield f"\n(Could not read the earlier checks from Sentry: {e})\n"
         if not ok and LAST_SUM.exists():
