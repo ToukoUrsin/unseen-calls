@@ -12,6 +12,6 @@ COPY relay/relay.py relay/toolerr.py bench/bare.py web/server.py web/verify.py s
 COPY fix/aider_summaries.py ./fix/
 COPY web/static ./static
 COPY docs/img ./static/img
-ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_TIMEOUT=480 SENTRY_ENV=live PORT=8080 FALLBACK_MODEL= PRIMARY_WAIT=30 UPSTREAM_CONCURRENCY=8 CALL_WAIT=120 MAX_RETRIES=3 LIVE_MAX_TOKENS=4000 PRIMARY_COOLDOWN=120 AIDER_PY=/opt/uv-tools/aider-chat/bin/python NO_THINK=1 AIDER_MODEL_NAME=nemotron-3.5-lightning
+ENV RELAY_LOG=/tmp/relay.jsonl FORCE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_MODEL=nvidia/nemotron-3.5-lightning-30b-a3b LIVE_TIMEOUT=480 SENTRY_ENV=live PORT=8080 FALLBACK_MODEL= PRIMARY_WAIT=30 UPSTREAM_CONCURRENCY=8 CALL_WAIT=120 MAX_RETRIES=3 LIVE_MAX_TOKENS=8000 PRIMARY_COOLDOWN=120 AIDER_PY=/opt/uv-tools/aider-chat/bin/python NO_THINK=1 AIDER_MODEL_NAME=nemotron-3.5-lightning
 EXPOSE 8080
 CMD ["uvicorn", "server:app", "--host", "0.0.0.0", "--port", "8080", "--log-level", "warning"]
