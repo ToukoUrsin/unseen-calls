@@ -70,6 +70,7 @@ async def study():
         T_lat = {g: asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in envs] + [("field", "aider.call_kind"), ("field", "count()"), ("field", "p50(span.duration)"), ("field", "p95(span.duration)"), ("field", "sum(span.duration)")]))
                  for g, envs in (("stock runs 3-4", ["sentry-aider-haiku-r3", "sentry-aider-haiku-r4"]), ("summaries kept, 2 runs", ["sentry-aider-haiku-keep", "sentry-aider-haiku-keep2"]))}
         T_ss = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", 'span.op:gen_ai.invoke_agent span.description:"invoke_agent aider: chat summaries"'), ("field", "environment"), ("field", "count()")]))
+        T_tr = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", 'span.op:gen_ai.execute_tool span.description:"execute_tool run tests"')] + [("environment", e) for e in ("sentry-aider-haiku-r3", "sentry-aider-haiku-keep", "sentry-aider-haiku-r4", "sentry-aider-haiku-keep2")] + [("field", "environment"), ("field", "span.status"), ("field", "count()")]))
         T_so = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:aider.summary_result"), ("field", "environment"), ("field", "span.description"), ("field", "count()")]))
         T_in = asyncio.ensure_future(events(c, [("dataset", "spans"), ("statsPeriod", "30d"), ("query", "span.op:gen_ai.chat")] + [("environment", e) for e in SUMMARY_ENVS] + [("field", "environment"), ("field", "count()"), ("field", "sum(gen_ai.usage.input_tokens)")]))
         T_er = asyncio.ensure_future(events(c, [("dataset", "errors"), ("statsPeriod", "30d"), ("query", 'message:"cannot schedule new futures after shutdown"'), ("field", "environment"), ("field", "count()"), ("field", "count_unique(trace)")]))
@@ -141,6 +142,10 @@ async def study():
         for x in await T_ss:
             if x["environment"] in so: so[x["environment"]]["summaries started"] = int(x["count()"])
         out["summary_outcomes"] = so
+        tr = {}
+        for x in await T_tr:
+            d = tr.setdefault(x.get("environment"), {"passed": 0, "failed": 0}); d["passed" if x.get("span.status") == "ok" else "failed"] += int(x.get("count()") or 0)
+        out["first_test_runs"] = tr
         out["input_tokens_by_environment"] = {x["environment"]: {"calls": int(x["count()"]), "input_tokens": int(x["sum(gen_ai.usage.input_tokens)"] or 0)} for x in await T_in}
         out["model_time"] = {g: {x["aider.call_kind"]: {"calls": int(x["count()"]), "p50_s": round(x["p50(span.duration)"] / 1000, 1), "p95_s": round(x["p95(span.duration)"] / 1000, 1), "total_s": round(x["sum(span.duration)"] / 1000)} for x in await t if x.get("aider.call_kind")} for g, t in T_lat.items()}
         try:
@@ -255,6 +260,9 @@ def text(v):
     so = v.get("summary_outcomes") or {}
     if so:
         L += ["What aider did with each chat summary it paid for (span op aider.summary_result, written by sentry_aider.py when aider decides): " + "; ".join(f"{e}{SO_NOTE.get(e, '')}: " + ", ".join(f"{k} {n}" for k, n in sorted(d.items())) for e, d in sorted(so.items())), ""]
+    tr = v.get("first_test_runs") or {}
+    if tr:
+        L += ["The test run right after each task (span execute_tool run tests, span status ok = tests pass; one per task, 96 per run; the end-of-chat recheck on the claims page counts the final state): " + "; ".join(f"{e} {d['passed']} of {d['passed'] + d['failed']} passed" for e, d in sorted(tr.items())), ""]
     ti = v.get("input_tokens_by_environment") or {}
     if ti:
         L += ["Input tokens sent to the model per environment (sum of gen_ai.usage.input_tokens on the gen_ai.chat spans, all calls): " + "; ".join(f"{e} {d['input_tokens']:,} in {d['calls']} calls" for e, d in sorted(ti.items())), ""]
