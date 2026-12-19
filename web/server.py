@@ -508,7 +508,7 @@ async def verify_summaries(request):
                f"Stock aider 0.86.2 and aider + fix (sentry_aider.py --keep-summaries, fix/aider_summaries.py), side by side, each one chat of the same {len(SUM_TASKS)} tasks: {', '.join(SUM_TASKS)}.\n"
                "Per task: /add the file, the request, /test, /drop, as bench/session_sentry.sh types it. Model: NVIDIA's free Nemotron (reasoning off); aider has no metadata for it, so it keeps 1,024 tokens of history and summarizes the rest.\n"
                "Each model call as it lands (from the tracing relay in front of the model). This takes three to eight minutes, depending on how busy NVIDIA's free endpoint is:\n")
-        i, t0 = 0, time.time()
+        i, t0 = 0, time.time(); last_out = time.time()
         while time.time() - t0 < SUM_TIMEOUT + 240:
             s = LIVE.get(rid)
             if not s: break
@@ -525,6 +525,9 @@ async def verify_summaries(request):
                     yield f"  {SUM_NAME.get(ev.get('harness'), ev.get('harness')):<12} chat ended after {ev.get('harness_wall_s')} s; tasks whose tests pass: {ev.get('tasks_passed')} of {ev.get('tasks')}" + (" (stopped at the time limit: NVIDIA's free endpoint was slow or failing)" if ev.get("exit_code") == 124 else "") + "\n"
                 elif ev.get("type") == "done": t0 = 0
             if t0 == 0: break
+            if i > n0: last_out = time.time()
+            elif time.time() - last_out >= 30:   # aider is running tests or waiting on the model: say so, so the stream never looks dead
+                yield f"  ... still running ({int(time.time() - t0)} s)\n"; last_out = time.time()
             await asyncio.sleep(1)
         s = LIVE.get(rid)
         if not s: yield "The run is gone from this machine (it restarted?).\n"; return

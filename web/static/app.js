@@ -78,7 +78,7 @@ const mname = m => (m || "").replace(/^.*\//, "");
 const modelLine = m => !m || !REC_MODEL || m === REC_MODEL ? (mname(m) || "Nemotron") + ", the model of the recorded runs," : mname(m) + " (a larger Nemotron: " + mname(REC_MODEL) + ", the model of the recorded runs, is not answering on NVIDIA's free API right now),";
 function liveButton() {
   const b = $("go"), m = $("go-msg"), ok = LIVE_TASKS.includes(cur);
-  b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run it live";
+  b.disabled = !!(LV && !LV.done) || !ok; b.textContent = "Run one exercise live";
   if (LV && !LV.done) m.textContent = "";
   else if (LV && LV.done && !LV.lost && LV.task === cur) { m.innerHTML = "<b>" + esc(livePayoff()) + "</b>" + esc("Live run finished in " + Math.round(LV.secs || 0) + " s on " + (mname(LV.model) || "Nemotron") + ". These bars are that run; change the exercise to see the recorded ones.") + insideLine(); b.textContent = "Run it again"; return; }
   else if (ok) m.textContent = "Runs the bare model and aider on " + cur.replace(/-/g, " ") + " now, on " + mname(LIVE_MODEL || REC_MODEL || "Nemotron") + " (NVIDIA's free API, reasoning off: a run usually takes 20 seconds to two minutes). Each call lands here as it happens.";
@@ -174,7 +174,7 @@ function draw(animate) {
   if (LV && LV.task === cur) return drawLive();
   const runs = D.runs[cur] || {};
   const lanes = D.lanes.filter(l => runs[l]);
-  if (!lanes.length) { $("sheet").innerHTML = '<p class="loading">No recorded run for this exercise. Run it live above.</p>'; $("notes").innerHTML = ""; $("detail").hidden = true; return; }
+  if (!lanes.length) { $("sheet").innerHTML = '<p class="loading">No recorded run for this exercise. Run one exercise live above.</p>'; $("notes").innerHTML = ""; $("detail").hidden = true; return; }
   renderSheet($("sheet"), $("notes"), runs, lanes, {animate, src: "rec"});
   if (sel && sel.src === "rec") detail(); else if (!sel || sel.src === "sum") $("detail").hidden = true;
 }
