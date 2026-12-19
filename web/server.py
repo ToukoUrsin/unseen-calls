@@ -328,7 +328,7 @@ async def inside(request):
     return JSONResponse(j, status_code=502 if "error" in j else 200)
 
 async def inside_data(rid):
-    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "20"), ("sampling", "HIGHEST_ACCURACY"),
+    p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("per_page", "20"), ("sampling", "HIGHEST_ACCURACY"),
          ("query", f"environment:live-aider span.op:gen_ai.chat gen_ai.conversation.id:live:{rid}")] + \
         [("field", f) for f in ("aider.call_kind", "trace", "count()", "sum(gen_ai.usage.input_tokens)")]
     async with httpx.AsyncClient() as c:
@@ -337,9 +337,14 @@ async def inside_data(rid):
     kinds, trace_id = {}, None
     for row in r.json().get("data", []):
         k = row.get("aider.call_kind") or "unlabelled"; kinds[k] = kinds.get(k, 0) + int(row.get("count()") or 0); trace_id = trace_id or row.get("trace")
+    if not kinds:   # not an exercise run: maybe a summary check (its spans are in the summary environment)
+        try:
+            d = await sum_sentry(rid)
+            if any(l["calls"] for l in d["lanes"].values()): return {"pending": False, **d}
+        except Exception: pass
     errors = []
     if trace_id:
-        pe = [("dataset", "errors"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("query", f"trace:{trace_id}"), ("field", "title"), ("field", "count()")]
+        pe = [("dataset", "errors"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("query", f"trace:{trace_id}"), ("field", "title"), ("field", "count()")]
         async with httpx.AsyncClient() as c:
             re_ = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=pe, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
         if re_.status_code == 200: errors = [{"title": e.get("title"), "count": e.get("count()")} for e in re_.json().get("data", [])]
@@ -354,7 +359,7 @@ async def sum_sentry(rid):
     """What Sentry stored for one summary check: per lane, the aider.summary_result spans by outcome and the gen_ai.chat spans by part of aider."""
     async with httpx.AsyncClient() as c:
         async def q(query, fields):
-            p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "1d"), ("per_page", "50"), ("sampling", "HIGHEST_ACCURACY"),
+            p = [("dataset", "spans"), ("project", SENTRY_PROJECT_ID), ("statsPeriod", "30d"), ("per_page", "50"), ("sampling", "HIGHEST_ACCURACY"),
                  ("environment", SUM_ENV), ("query", query)] + [("field", f) for f in fields]
             r = await c.get(f"https://sentry.io/api/0/organizations/{SENTRY_ORG}/events/", params=p, headers={"Authorization": "Bearer " + SENTRY_READ_TOKEN}, timeout=30)
             if r.status_code != 200: raise RuntimeError("Sentry answered %d" % r.status_code)
