@@ -242,7 +242,7 @@ async def _refresh():
     return snap
 
 def text(v):
-    L = [f"Unseen calls: every number in the post, read from Sentry's API at {v['read_at']}", f"  ({v['source']})", ""]
+    L = [f"Unseen calls: the post's numbers from Sentry, read from its API at {v['read_at']}", f"  ({v['source']})", ""]
     if v.get("note"): L += ["  NOTE: " + v["note"], ""]
     for run, title in (("stock", "Stock aider 0.86.2, 12 chats on Claude Haiku 4.5"), ("fix", "Same task lists through fix/aider_counted.py"), ("clear", "Same task lists, stock aider, typing /clear after each task"), ("stock2", "Stock aider again: a second run of the same 12 task lists"), ("clear2", "/clear after each task again: a second run"), ("stock3", "Stock aider, a third run, with each summary's fate recorded"), ("keep", "aider with fix/aider_summaries.py (--keep-summaries)"), ("stock4", "Stock aider, a fourth run, beside the second summary-fix run"), ("keep2", "fix/aider_summaries.py again: a second run")):
         if run not in v: continue

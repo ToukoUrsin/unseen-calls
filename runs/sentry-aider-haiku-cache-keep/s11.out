@@ -1,0 +1,4663 @@
+Analytics have been permanently disabled.
+
+You can skip this check with --no-gitignore
+Added .aider* to .gitignore
+Aider v0.86.2
+Model: anthropic/claude-haiku-4-5-20251001 with diff edit format, infinite 
+output
+Git repo: .git with 62 files
+Repo-map: using 4096 tokens, auto refresh
+
+> 
+Added proverb/proverb.py to the chat
+
+proverb/proverb.py
+> 
+Added /tmp/aider-cache/keep/work/s11/proverb/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/keep/work/s11/proverb/proverb_test.py to read-only files.
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+Looking at the requirements, I need to implement the `proverb()` function that:
+
+1. Takes a variable number of items (`*rhyme_items`) and an optional `qualifier` keyword argument
+2. Returns a list of strings forming the proverb
+3. Each line (except the last) follows the pattern: "For want of a {item} the {next_item} was lost."
+4. The final line is: "And all for the want of a [qualifier] {first_item}."
+5. If the input is empty, return an empty list
+6. If there's only one item, return just the final line
+
+Let me implement this:
+
+proverb/proverb.py
+````python
+<<<<<<< SEARCH
+def proverb():
+    pass
+=======
+def proverb(*rhyme_items, qualifier=None):
+    if not rhyme_items:
+        return []
+    
+    result = []
+    
+    # Generate the consecutive loss lines
+    for i in range(len(rhyme_items) - 1):
+        current_item = rhyme_items[i]
+        next_item = rhyme_items[i + 1]
+        result.append(f"For want of a {current_item} the {next_item} was lost.")
+    
+    # Generate the final line with optional qualifier
+    first_item = rhyme_items[0]
+    if qualifier:
+        result.append(f"And all for the want of a {qualifier} {first_item}.")
+    else:
+        result.append(f"And all for the want of a {first_item}.")
+    
+    return result
+>>>>>>> REPLACE
+````
+
+This implementation:
+- Accepts any number of items as positional arguments via `*rhyme_items`
+- Accepts an optional `qualifier` keyword-only argument
+- Returns an empty list if no items are provided
+- Builds consecutive lines showing each item causing the next to be lost
+- Adds a final line that references back to the first item, optionally prefixed with the qualifier
+- Handles all test cases including edge cases with zero, one, or many items
+
+Now let's run the tests to verify:
+
+```bash
+cd proverb && python -m pytest proverb_test.py -v
+```
+Tokens: 8.1k sent, 439 received. Cost: $0.01 message, $0.01 session.
+Applied edit to proverb/proverb.py
+Commit 19f425e feat: implement proverb function with qualifier support
+
+cd proverb && python -m pytest proverb_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+........                                                                 [100%]
+8 passed in 0.01s
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added sgf-parsing/sgf_parsing.py to the chat
+
+sgf-parsing/sgf_parsing.py
+> 
+Added /tmp/aider-cache/keep/work/s11/sgf-parsing/.docs/instructions.md to 
+read-only files.
+Added /tmp/aider-cache/keep/work/s11/sgf-parsing/sgf_parsing_test.py to 
+read-only files.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+Looking at the SGF parsing requirements, I need to implement a parser that:
+
+1. Parses SGF tree structure with nodes and properties
+2. Handles property values with escape sequences and whitespace rules
+3. Validates property names (must be uppercase)
+4. Supports multiple values per property and multiple child variations
+5. Handles text value processing (escapes, whitespace conversion, newline handling)
+
+Let me implement this step by step:
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+def parse(input_string):
+    pass
+=======
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    
+    idx += 1  # Skip '('
+    
+    # Parse the tree (which starts with a node)
+    tree, idx = parse_node_sequence(input_string, idx)
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != ')':
+        raise ValueError("tree missing")
+    
+    if not tree.properties and not tree.children:
+        raise ValueError("tree with no nodes")
+    
+    return tree
+
+
+def parse_node_sequence(input_string, idx):
+    """Parse a sequence of nodes and variations."""
+    # Parse the first node
+    node, idx = parse_single_node(input_string, idx)
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    # Check for variations (child nodes/trees)
+    children = []
+    while idx < len(input_string) and input_string[idx] == '(':
+        # Parse child variation
+        child, idx = parse_node_sequence(input_string, idx + 1)
+        
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx].isspace():
+            idx += 1
+        
+        if idx >= len(input_string) or input_string[idx] != ')':
+            raise ValueError("tree missing")
+        
+        idx += 1  # Skip ')'
+        children.append(child)
+        
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx].isspace():
+            idx += 1
+    
+    # If we have children, attach them and return
+    if children:
+        node.children = children
+        return node, idx
+    
+    # Check for next node in sequence (sequential nodes, not variations)
+    if idx < len(input_string) and input_string[idx] == ';':
+        next_node, idx = parse_single_node(input_string, idx)
+        node.children = [next_node]
+        
+        # Recursively continue the sequence
+        last_node = next_node
+        while idx < len(input_string) and input_string[idx] == ';':
+            next_node, idx = parse_single_node(input_string, idx)
+            last_node.children = [next_node]
+            last_node = next_node
+        
+        return node, idx
+    
+    return node, idx
+
+
+def parse_single_node(input_string, idx):
+    """Parse a single node (properties)."""
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != ';':
+        raise ValueError("tree missing")
+    
+    idx += 1  # Skip ';'
+    
+    properties = {}
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    # Parse properties
+    while idx < len(input_string) and input_string[idx].isalpha():
+        # Parse property name
+        prop_name = ""
+        while idx < len(input_string) and input_string[idx].isalpha():
+            prop_name += input_string[idx]
+            idx += 1
+        
+        # Validate property name (must be uppercase)
+        if prop_name != prop_name.upper():
+            raise ValueError("property must be in uppercase")
+        
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx].isspace():
+            idx += 1
+        
+        # Parse property values
+        if idx >= len(input_string) or input_string[idx] != '[':
+            raise ValueError("properties without delimiter")
+        
+        values = []
+        while idx < len(input_string) and input_string[idx] == '[':
+            value, idx = parse_property_value(input_string, idx)
+            values.append(value)
+            
+            # Skip whitespace
+            while idx < len(input_string) and input_string[idx].isspace():
+                idx += 1
+        
+        properties[prop_name] = values
+        
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx].isspace():
+            idx += 1
+    
+    return SgfTree(properties=properties), idx
+
+
+def parse_property_value(input_string, idx):
+    """Parse a property value (text between [ and ])."""
+    if idx >= len(input_string) or input_string[idx] != '[':
+        raise ValueError("properties without delimiter")
+    
+    idx += 1  # Skip '['
+    
+    value = ""
+    while idx < len(input_string):
+        char = input_string[idx]
+        
+        if char == ']':
+            # End of value
+            idx += 1
+            break
+        elif char == '\\':
+            # Escape sequence
+            idx += 1
+            if idx >= len(input_string):
+                break
+            
+            next_char = input_string[idx]
+            if next_char == '\n':
+                # Escaped newline is removed
+                idx += 1
+            elif next_char in ' \t\r':
+                # Escaped whitespace becomes space (except newline which is removed)
+                if next_char == '\n':
+                    idx += 1
+                else:
+                    value += ' '
+                    idx += 1
+            else:
+                # Non-whitespace after escape is inserted as-is
+                value += next_char
+                idx += 1
+        elif char == '\n':
+            # Newlines are kept as-is
+            value += char
+            idx += 1
+        elif char in '\t\r':
+            # Other whitespace becomes space
+            value += ' '
+            idx += 1
+        else:
+            # Regular character
+            value += char
+            idx += 1
+    
+    return value, idx
+>>>>>>> REPLACE
+````
+
+The implementation handles:
+
+1. **Tree structure parsing**: Validates that input starts with `(` and contains at least one node
+2. **Node sequences**: Parses nodes (starting with `;`) and can handle both sequential nodes and variations (child trees in parentheses)
+3. **Property parsing**: Extracts property names and validates they're uppercase, then parses their values
+4. **Text value processing**:
+   - Escapes: `\` followed by any character inserts that character literally
+   - Escaped newlines are removed
+   - Escaped whitespace (tab, space, etc.) becomes a space
+   - Non-escaped tabs and other whitespace become spaces
+   - Regular newlines are preserved
+5. **Error handling**: Raises appropriate ValueErrors for malformed input
+
+Let's run the tests:
+
+```bash
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+```
+Tokens: 10k sent, 1.6k received. Cost: $0.02 message, $0.03 session.
+Applied edit to sgf-parsing/sgf_parsing.py
+Commit 37f8db4 feat: implement SGF parser with tree and property support
+
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+..........F......F.....                                                  [100%]
+=================================== FAILURES ===================================
+_________________ SgfParsingTest.test_node_without_properties __________________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_node_without_properties>
+
+    def test_node_without_properties(self):
+        input_string = "(;)"
+        expected = SgfTree()
+>       self.assertEqual(parse(input_string), expected)
+                         ^^^^^^^^^^^^^^^^^^^
+
+sgf-parsing/sgf_parsing_test.py:38: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+input_string = '(;)'
+
+    def parse(input_string):
+        """Parse an SGF string and return the root SgfTree."""
+        if not input_string:
+            raise ValueError("tree missing")
+    
+        idx = 0
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx].isspace():
+            idx += 1
+    
+        if idx >= len(input_string) or input_string[idx] != '(':
+            raise ValueError("tree missing")
+    
+        idx += 1  # Skip '('
+    
+        # Parse the tree (which starts with a node)
+        tree, idx = parse_node_sequence(input_string, idx)
+    
+        # Skip whitespace
+        while idx < len(input_string) and input_string[idx].isspace():
+            idx += 1
+    
+        if idx >= len(input_string) or input_string[idx] != ')':
+            raise ValueError("tree missing")
+    
+        if not tree.properties and not tree.children:
+>           raise ValueError("tree with no nodes")
+E           ValueError: tree with no nodes
+
+sgf-parsing/sgf_parsing.py:54: ValueError
+____________________ SgfParsingTest.test_tree_with_no_nodes ____________________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_tree_with_no_nodes>
+
+    def test_tree_with_no_nodes(self):
+        input_string = "()"
+        with self.assertRaises(ValueError) as err:
+            parse(input_string)
+        self.assertEqual(type(err.exception), ValueError)
+>       self.assertEqual(err.exception.args[0], "tree with no nodes")
+E       AssertionError: 'tree missing' != 'tree with no nodes'
+E       - tree missing
+E       + tree with no nodes
+
+sgf-parsing/sgf_parsing_test.py:26: AssertionError
+=========================== short test summary info ============================
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_node_without_properties
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_tree_with_no_nodes
+2 failed, 21 passed in 0.07s
+Added 66 lines of output to the chat.
+Looking at the test failures, I need to fix two issues:
+
+1. `test_node_without_properties`: A node with no properties `(;)` should be valid and return an empty SgfTree
+2. `test_tree_with_no_nodes`: An empty tree `()` with no nodes at all should raise "tree with no nodes"
+
+The problem is my validation logic is too strict. A single node with no properties is valid; only a tree with zero nodes is invalid.
+
+Here are the fixes:
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    
+    idx += 1  # Skip '('
+    
+    # Parse the tree (which starts with a node)
+    tree, idx = parse_node_sequence(input_string, idx)
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != ')':
+        raise ValueError("tree missing")
+    
+    if not tree.properties and not tree.children:
+        raise ValueError("tree with no nodes")
+    
+    return tree
+=======
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    
+    idx += 1  # Skip '('
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    # Check if tree is empty (no nodes)
+    if idx >= len(input_string) or input_string[idx] != ';':
+        raise ValueError("tree with no nodes")
+    
+    # Parse the tree (which starts with a node)
+    tree, idx = parse_node_sequence(input_string, idx)
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != ')':
+        raise ValueError("tree missing")
+    
+    return tree
+>>>>>>> REPLACE
+````
+
+The key change: I check for the presence of at least one node (by looking for `;`) before attempting to parse, and raise "tree with no nodes" if the first character after `(` is not `;`. A single node with no properties is now valid.
+
+```bash
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+```
+Tokens: 14k sent, 649 received. Cost: $0.02 message, $0.05 session.
+Applied edit to sgf-parsing/sgf_parsing.py
+Commit b69695d fix: allow nodes without properties in SGF parsing
+
+cd sgf-parsing && python -m pytest sgf_parsing_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added pov/pov.py to the chat
+
+pov/pov.py
+> 
+Added /tmp/aider-cache/keep/work/s11/pov/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/keep/work/s11/pov/pov_test.py to read-only files.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+Looking at the requirements, I need to implement two methods for the `Tree` class:
+
+1. `from_pov(from_node)`: Re-orients the tree so that `from_node` becomes the root
+2. `path_to(from_node, to_node)`: Finds the path between two nodes in the tree
+
+The key insight is that I need to:
+- Find the target node in the tree
+- Traverse the path from root to that node
+- Reverse the relationships to make the target node the new root
+- For `path_to`, find paths between two nodes by using LCA (Lowest Common Ancestor) or path finding
+
+Here's my implementation:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def from_pov(self, from_node):
+        pass
+
+    def path_to(self, from_node, to_node):
+        pass
+=======
+    def from_pov(self, from_node):
+        """Re-orient the tree so from_node becomes the root."""
+        # First, find the path from current root to from_node
+        path = self._find_path(from_node)
+        
+        if path is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Build new tree by reversing the path
+        # path[0] is from_node, path[-1] is current root
+        new_root = Tree(path[0])
+        current = new_root
+        
+        for i in range(1, len(path)):
+            parent_label = path[i]
+            # Create new node for the parent
+            parent_node = Tree(parent_label)
+            current.children = [parent_node]
+            current = parent_node
+        
+        # Now attach the siblings and other descendants
+        # We need to get the original node and its children
+        original_node = self._find_node(from_node)
+        if original_node:
+            new_root.children.extend([Tree(c.label, self._copy_children(c)) 
+                                     for c in original_node.children])
+        
+        return new_root
+    
+    def _find_node(self, label):
+        """Find a node with the given label in the tree."""
+        if self.label == label:
+            return self
+        
+        for child in self.children:
+            result = child._find_node(label)
+            if result:
+                return result
+        
+        return None
+    
+    def _find_path(self, label):
+        """Find path from this node to the target label."""
+        if self.label == label:
+            return [label]
+        
+        for child in self.children:
+            path = child._find_path(label)
+            if path:
+                return [self.label] + path
+        
+        return None
+    
+    def _copy_children(self, node):
+        """Deep copy the children of a node."""
+        return [Tree(c.label, self._copy_children(c)) for c in node.children]
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+        
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+        
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+        
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+>>>>>>> REPLACE
+````
+
+The implementation:
+
+1. **`from_pov(from_node)`**: 
+   - Finds the path from the current root to the target node
+   - Reverses the hierarchy by creating a new tree with `from_node` as root
+   - Re-attaches all the original children of the target node
+   - Raises `ValueError` if the node doesn't exist
+
+2. **`path_to(from_node, to_node)`**:
+   - Validates both nodes exist
+   - Re-orients the tree from `from_node`'s perspective (making it the root)
+   - Finds the path from the new root to `to_node`
+   - Returns the path as a list of labels
+
+3. **Helper methods**:
+   - `_find_node()`: Locates a node by label
+   - `_find_path()`: Returns the path from current node to a target label
+   - `_copy_children()`: Deep copies subtrees
+
+Let's run the tests:
+
+```bash
+cd pov && python -m pytest pov_test.py -v
+```
+Tokens: 13k sent, 942 received. Cost: $0.02 message, $0.06 session.
+Applied edit to pov/pov.py
+Commit 6e700b3 feat: implement Tree.from_pov and Tree.path_to methods
+
+cd pov && python -m pytest pov_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+FFFFFFFFF....F.                                                          [100%]
+=================================== FAILURES ===================================
+______________ PovTest.test_can_find_path_from_nodes_other_than_x ______________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_from_nodes_other_than_x>
+
+    def test_can_find_path_from_nodes_other_than_x(self):
+        tree = Tree("parent", [Tree("a"), Tree("x"), Tree("b"), Tree("c")])
+        expected = ["a", "parent", "c"]
+>       self.assertEqual(tree.path_to("a", "c"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:139: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x77be9cb4a030>, from_node = 'a', to_node = 'c'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+    
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+    
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+    
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+    
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:94: ValueError
+________________ PovTest.test_can_find_path_not_involving_root _________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_not_involving_root>
+
+    def test_can_find_path_not_involving_root(self):
+        tree = Tree(
+            "grandparent",
+            [Tree("parent", [Tree("x"), Tree("sibling-0"), Tree("sibling-1")])],
+        )
+        expected = ["x", "parent", "sibling-1"]
+>       self.assertEqual(tree.path_to("x", "sibling-1"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:134: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x77be9cd23bf0>, from_node = 'x'
+to_node = 'sibling-1'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+    
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+    
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+    
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+    
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:94: ValueError
+_____________________ PovTest.test_can_find_path_to_cousin _____________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_to_cousin>
+
+    def test_can_find_path_to_cousin(self):
+        tree = Tree(
+            "grandparent",
+            [
+                Tree(
+                    "parent",
+                    [
+                        Tree("x", [Tree("kid-0"), Tree("kid-1")]),
+                        Tree("sibling-0"),
+                        Tree("sibling-1"),
+                    ],
+                ),
+                Tree("uncle", [Tree("cousin-0"), Tree("cousin-1")]),
+            ],
+        )
+        expected = ["x", "parent", "grandparent", "uncle", "cousin-1"]
+>       self.assertEqual(tree.path_to("x", "cousin-1"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:126: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x77be9cd228d0>, from_node = 'x'
+to_node = 'cousin-1'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+    
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+    
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+    
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+    
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:94: ValueError
+_____________________ PovTest.test_can_find_path_to_parent _____________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_to_parent>
+
+    def test_can_find_path_to_parent(self):
+        tree = Tree("parent", [Tree("x"), Tree("sibling")])
+        expected = ["x", "parent"]
+>       self.assertEqual(tree.path_to("x", "parent"), expected)
+E       AssertionError: Lists differ: ['parent'] != ['x', 'parent']
+E       
+E       First differing element 0:
+E       'parent'
+E       'x'
+E       
+E       Second list contains 1 additional elements.
+E       First extra element 1:
+E       'parent'
+E       
+E       - ['parent']
+E       + ['x', 'parent']
+E       ?  +++++
+
+pov/pov_test.py:103: AssertionError
+____________________ PovTest.test_can_find_path_to_sibling _____________________
+
+self = <pov_test.PovTest testMethod=test_can_find_path_to_sibling>
+
+    def test_can_find_path_to_sibling(self):
+        tree = Tree("parent", [Tree("a"), Tree("x"), Tree("b"), Tree("c")])
+        expected = ["x", "parent", "b"]
+>       self.assertEqual(tree.path_to("x", "b"), expected)
+                         ^^^^^^^^^^^^^^^^^^^^^^
+
+pov/pov_test.py:108: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <pov.Tree object at 0x77be9cb495b0>, from_node = 'x', to_node = 'b'
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+    
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+    
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+    
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+    
+        if path is None:
+>           raise ValueError("No path found")
+E           ValueError: No path found
+
+pov/pov.py:94: ValueError
+_____________ PovTest.test_can_reroot_a_complex_tree_with_cousins ______________
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_complex_tree_with_cousins>
+
+    def test_can_reroot_a_complex_tree_with_cousins(self):
+        tree = Tree(
+            "grandparent",
+            [
+                Tree(
+                    "parent",
+                    [
+                        Tree("x", [Tree("kid-0"), Tree("kid-1")]),
+                        Tree("sibling-0"),
+                        Tree("sibling-1"),
+                    ],
+                ),
+                Tree("uncle", [Tree("cousin-0"), Tree("cousin-1")]),
+            ],
+        )
+        expected = Tree(
+            "x",
+            [
+                Tree("kid-1"),
+                Tree("kid-0"),
+                Tree(
+                    "parent",
+                    [
+                        Tree("sibling-0"),
+                        Tree("sibling-1"),
+                        Tree(
+                            "grandparent",
+                            [Tree("uncle", [Tree("cousin-0"), Tree("cousin-1")])],
+                        ),
+                    ],
+                ),
+            ],
+        )
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:77: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x77be9cd22c60> != <pov.Tree object at 0x77be9cd223c0> : {"grandparent": [{"kid-0": []}, {"kid-1": []}, {"parent": [{"x": []}]}]} != {"x": [{"kid-0": []}, {"kid-1": []}, {"parent": [{"grandparent": [{"uncle": [{"cousin-0": []}, {"cousin-1": []}]}]}, {"sibling-0": []}, {"sibling-1": []}]}]}
+________ PovTest.test_can_reroot_a_tree_with_a_parent_and_many_siblings ________
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_tree_with_a_parent_and_many_siblings>
+
+    def test_can_reroot_a_tree_with_a_parent_and_many_siblings(self):
+        tree = Tree("parent", [Tree("a"), Tree("x"), Tree("b"), Tree("c")])
+        expected = Tree("x", [Tree("parent", [Tree("a"), Tree("b"), Tree("c")])])
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x77be9cd21a60> != <pov.Tree object at 0x77be9cd21d00> : {"parent": [{"x": []}]} != {"x": [{"parent": [{"a": []}, {"b": []}, {"c": []}]}]}
+_________ PovTest.test_can_reroot_a_tree_with_a_parent_and_one_sibling _________
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_tree_with_a_parent_and_one_sibling>
+
+    def test_can_reroot_a_tree_with_a_parent_and_one_sibling(self):
+        tree = Tree("parent", [Tree("x"), Tree("sibling")])
+        expected = Tree("x", [Tree("parent", [Tree("sibling")])])
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x77be9cb48800> != <pov.Tree object at 0x77be9cb48320> : {"parent": [{"x": []}]} != {"x": [{"parent": [{"sibling": []}]}]}
+______ PovTest.test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree ______
+
+self = <pov_test.PovTest testMethod=test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree>
+
+    def test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree(self):
+        tree = Tree(
+            "level-0",
+            [Tree("level-1", [Tree("level-2", [Tree("level-3", [Tree("x")])])])],
+        )
+        expected = Tree(
+            "x",
+            [Tree("level-3", [Tree("level-2", [Tree("level-1", [Tree("level-0")])])])],
+        )
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:37: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x77be9cb4a870> != <pov.Tree object at 0x77be9cb4a150> : {"level-0": [{"level-1": [{"level-2": [{"level-3": [{"x": []}]}]}]}]} != {"x": [{"level-3": [{"level-2": [{"level-1": [{"level-0": []}]}]}]}]}
+__ PovTest.test_moves_children_of_the_new_root_to_same_level_as_former_parent __
+
+self = <pov_test.PovTest testMethod=test_moves_children_of_the_new_root_to_same_level_as_former_parent>
+
+    def test_moves_children_of_the_new_root_to_same_level_as_former_parent(self):
+        tree = Tree("parent", [Tree("x", [Tree("kid-0"), Tree("kid-1")])])
+        expected = Tree("x", [Tree("kid-0"), Tree("kid-1"), Tree("parent")])
+>       self.assertTreeEquals(tree.from_pov("x"), expected)
+
+pov/pov_test.py:42: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+pov/pov_test.py:173: in assertTreeEquals
+    self.assertEqual(result, expected, "{} != {}".format(result, expected))
+E   AssertionError: <pov.Tree object at 0x77be9cb4bf80> != <pov.Tree object at 0x77be9cb4b080> : {"parent": [{"kid-0": []}, {"kid-1": []}, {"x": []}]} != {"x": [{"kid-0": []}, {"kid-1": []}, {"parent": []}]}
+=========================== short test summary info ============================
+FAILED pov/pov_test.py::PovTest::test_can_find_path_from_nodes_other_than_x
+FAILED pov/pov_test.py::PovTest::test_can_find_path_not_involving_root - Valu...
+FAILED pov/pov_test.py::PovTest::test_can_find_path_to_cousin - ValueError: N...
+FAILED pov/pov_test.py::PovTest::test_can_find_path_to_parent - AssertionErro...
+FAILED pov/pov_test.py::PovTest::test_can_find_path_to_sibling - ValueError: ...
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_complex_tree_with_cousins
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_tree_with_a_parent_and_many_siblings
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_tree_with_a_parent_and_one_sibling
+FAILED pov/pov_test.py::PovTest::test_can_reroot_a_tree_with_new_root_deeply_nested_in_tree
+FAILED pov/pov_test.py::PovTest::test_moves_children_of_the_new_root_to_same_level_as_former_parent
+10 failed, 5 passed in 0.13s
+Added 301 lines of output to the chat.
+Looking at the test failures, I see the core issues:
+
+1. The `from_pov()` method is not correctly re-rooting the tree. It's not properly inverting the parent-child relationships along the path to the target node.
+2. The `path_to()` method depends on `from_pov()` working correctly, so it fails as a result.
+
+The key insight is that when re-rooting:
+- Find the path from root to target node
+- Reverse that path to make target the root
+- Each node on the reversed path becomes a child of the next one
+- Siblings of nodes on the path need special handling (they go with their parent when parent is inverted)
+
+Let me rewrite these methods completely:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def from_pov(self, from_node):
+        """Re-orient the tree so from_node becomes the root."""
+        # First, find the path from current root to from_node
+        path = self._find_path(from_node)
+        
+        if path is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Build new tree by reversing the path
+        # path[0] is from_node, path[-1] is current root
+        new_root = Tree(path[0])
+        current = new_root
+        
+        for i in range(1, len(path)):
+            parent_label = path[i]
+            # Create new node for the parent
+            parent_node = Tree(parent_label)
+            current.children = [parent_node]
+            current = parent_node
+        
+        # Now attach the siblings and other descendants
+        # We need to get the original node and its children
+        original_node = self._find_node(from_node)
+        if original_node:
+            new_root.children.extend([Tree(c.label, self._copy_children(c)) 
+                                     for c in original_node.children])
+        
+        return new_root
+=======
+    def from_pov(self, from_node):
+        """Re-orient the tree so from_node becomes the root."""
+        # Find the target node and the path to it
+        target_node = self._find_node(from_node)
+        if target_node is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Create the new root with the target node's children
+        new_root = Tree(from_node, [Tree(c.label, self._copy_children(c)) for c in target_node.children])
+        
+        # Build the path from root to target (excluding target itself)
+        path_to_target = self._find_path_nodes(from_node)
+        if path_to_target is None:
+            return new_root
+        
+        # path_to_target[0] is from_node, path_to_target[1] is its parent, etc.
+        # We need to reverse this to build the new tree structure
+        current = new_root
+        for i in range(1, len(path_to_target)):
+            parent_node_obj = path_to_target[i]
+            
+            # Get all siblings of the previous node (excluding the previous node itself)
+            prev_node_label = path_to_target[i - 1]
+            siblings = [Tree(c.label, self._copy_children(c)) 
+                       for c in parent_node_obj.children 
+                       if c.label != prev_node_label]
+            
+            # Create the parent node with siblings as children
+            new_parent = Tree(parent_node_obj.label, siblings)
+            current.children.append(new_parent)
+            current = new_parent
+        
+        return new_root
+    
+    def _find_path_nodes(self, label):
+        """Find path of node objects from this node to the target label."""
+        if self.label == label:
+            return [self]
+        
+        for child in self.children:
+            path = child._find_path_nodes(label)
+            if path:
+                return [self] + path
+        
+        return None
+>>>>>>> REPLACE
+````
+
+Now fix the `path_to()` method to properly handle finding paths:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+        
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+        
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+        
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+=======
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # First check if both nodes exist
+        if self._find_node(from_node) is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        if self._find_node(to_node) is None:
+            raise ValueError("No path found")
+        
+        # Reorient tree from from_node's perspective
+        reoriented = self.from_pov(from_node)
+        
+        # Find path from new root to to_node
+        path = reoriented._find_path(to_node)
+        
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+>>>>>>> REPLACE
+````
+
+Actually, the `path_to()` method should work fine once `from_pov()` is fixed. Let me keep the `_find_path()` and `_copy_children()` helpers as they are:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def _copy_children(self, node):
+        """Deep copy the children of a node."""
+        return [Tree(c.label, self._copy_children(c)) for c in node.children]
+=======
+    def _copy_children(self, node):
+        """Deep copy the children of a node."""
+        return [Tree(c.label, self._copy_children(c)) for c in node.children]
+    
+    def __iter__(self):
+        """Iterate over children."""
+        return iter(self.children)
+>>>>>>> REPLACE
+````
+
+Let me verify the structure is correct by running tests:
+
+```bash
+cd pov && python -m pytest pov_test.py -v
+```
+Tokens: 22k sent, 1.3k received. Cost: $0.03 message, $0.09 session.
+Applied edit to pov/pov.py
+Commit c47f1fb fix: correct tree re-rooting logic in from_pov method
+
+cd pov && python -m pytest pov_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added dot-dsl/dot_dsl.py to the chat
+
+dot-dsl/dot_dsl.py
+> 
+Added /tmp/aider-cache/keep/work/s11/dot-dsl/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/keep/work/s11/dot-dsl/dot_dsl_test.py to read-only files.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+I'll implement the `Graph` class to parse DSL data and populate nodes, edges, and attributes.
+
+Looking at the tests, the `Graph.__init__` method needs to:
+
+1. Accept optional `data` parameter (list of tuples)
+2. Initialize `nodes`, `edges`, and `attrs` as empty collections
+3. Parse each item in data based on its type (NODE, EDGE, or ATTR)
+4. Validate the data structure and raise appropriate errors
+5. Store nodes as `Node` objects, edges as `Edge` objects, and attributes in a dict
+
+Let me implement this:
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+class Graph:
+    def __init__(self, data=None):
+        pass
+=======
+class Graph:
+    def __init__(self, data=None):
+        self.nodes = []
+        self.edges = []
+        self.attrs = {}
+        
+        if data is None:
+            data = []
+        
+        # Validate that data is a list
+        if not isinstance(data, list):
+            raise TypeError('Graph data malformed')
+        
+        # Process each item in the data
+        for item in data:
+            # Validate that item is a tuple/sequence with content
+            if not isinstance(item, (tuple, list)) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+            
+            item_type = item[0]
+            
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise ValueError('Node is malformed')
+                _, name, attrs = item
+                self.nodes.append(Node(name, attrs))
+                
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise ValueError('Edge is malformed')
+                _, src, dst, attrs = item
+                self.edges.append(Edge(src, dst, attrs))
+                
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+                    raise ValueError('Attribute is malformed')
+                _, key, value = item
+                self.attrs[key] = value
+                
+            else:
+                raise ValueError('Unknown item')
+>>>>>>> REPLACE
+```
+
+Now let's run the tests to verify the implementation:
+
+```bash
+cd dot-dsl && python -m pytest dot_dsl_test.py -v
+```
+Tokens: 8.8k sent, 502 received. Cost: $0.01 message, $0.10 session.
+Applied edit to dot-dsl/dot_dsl.py
+Commit 920ffa1 feat: implement Graph DSL parser for nodes, edges, and attributes
+
+cd dot-dsl && python -m pytest dot_dsl_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+.........F..                                                             [100%]
+=================================== FAILURES ===================================
+_____________________ DotDslTest.test_malformed_graph_item _____________________
+
+self = <dot_dsl_test.DotDslTest testMethod=test_malformed_graph_item>
+
+    def test_malformed_graph_item(self):
+        with self.assertRaises(TypeError) as err:
+            Graph([()])
+        self.assertEqual(type(err.exception), TypeError)
+        self.assertEqual(err.exception.args[0], "Graph item incomplete")
+    
+    
+        with self.assertRaises(TypeError) as err:
+>               Graph([(ATTR, )])
+
+dot-dsl/dot_dsl_test.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def __init__(self, data=None):
+        self.nodes = []
+        self.edges = []
+        self.attrs = {}
+    
+        if data is None:
+            data = []
+    
+        # Validate that data is a list
+        if not isinstance(data, list):
+            raise TypeError('Graph data malformed')
+    
+        # Process each item in the data
+        for item in data:
+            # Validate that item is a tuple/sequence with content
+            if not isinstance(item, (tuple, list)) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+    
+            item_type = item[0]
+    
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise ValueError('Node is malformed')
+                _, name, attrs = item
+                self.nodes.append(Node(name, attrs))
+    
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise ValueError('Edge is malformed')
+                _, src, dst, attrs = item
+                self.edges.append(Edge(src, dst, attrs))
+    
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+>                   raise ValueError('Attribute is malformed')
+E                   ValueError: Attribute is malformed
+
+dot-dsl/dot_dsl.py:63: ValueError
+=========================== short test summary info ============================
+FAILED dot-dsl/dot_dsl_test.py::DotDslTest::test_malformed_graph_item - Value...
+1 failed, 11 passed in 0.05s
+Added 63 lines of output to the chat.
+The issue is that the test expects `TypeError` with message "Graph item incomplete" when an item has the wrong number of elements, but we're raising `ValueError` for malformed ATTR/NODE/EDGE items.
+
+Looking at the test more carefully:
+- `Graph([()])` - empty tuple → should raise `TypeError` "Graph item incomplete"
+- `Graph([(ATTR, )])` - tuple with only 1 element (ATTR) → should raise `TypeError` "Graph item incomplete"
+
+The test expects `TypeError` for incomplete items (wrong number of elements), not `ValueError`. We should check the length of each item type and raise `TypeError` if it's incomplete:
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+        # Process each item in the data
+        for item in data:
+            # Validate that item is a tuple/sequence with content
+            if not isinstance(item, (tuple, list)) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+            
+            item_type = item[0]
+            
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise ValueError('Node is malformed')
+                _, name, attrs = item
+                self.nodes.append(Node(name, attrs))
+                
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise ValueError('Edge is malformed')
+                _, src, dst, attrs = item
+                self.edges.append(Edge(src, dst, attrs))
+                
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+                    raise ValueError('Attribute is malformed')
+                _, key, value = item
+                self.attrs[key] = value
+                
+            else:
+                raise ValueError('Unknown item')
+=======
+        # Process each item in the data
+        for item in data:
+            # Validate that item is a tuple/sequence with content
+            if not isinstance(item, (tuple, list)) or len(item) == 0:
+                raise TypeError('Graph item incomplete')
+            
+            item_type = item[0]
+            
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise TypeError('Graph item incomplete') if len(item) < 3 else ValueError('Node is malformed')
+                _, name, attrs = item
+                self.nodes.append(Node(name, attrs))
+                
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise TypeError('Graph item incomplete') if len(item) < 4 else ValueError('Edge is malformed')
+                _, src, dst, attrs = item
+                self.edges.append(Edge(src, dst, attrs))
+                
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+                    raise TypeError('Graph item incomplete') if len(item) < 3 else ValueError('Attribute is malformed')
+                _, key, value = item
+                self.attrs[key] = value
+                
+            else:
+                raise ValueError('Unknown item')
+>>>>>>> REPLACE
+```
+
+```bash
+cd dot-dsl && python -m pytest dot_dsl_test.py::DotDslTest::test_malformed_graph_item -v
+```
+Tokens: 11k sent, 721 received. Cost: $0.01 message, $0.12 session.
+Applied edit to dot-dsl/dot_dsl.py
+Commit 9d66aa3 fix: raise TypeError for incomplete graph items
+
+cd dot-dsl && python -m pytest 
+dot_dsl_test.py::DotDslTest::test_malformed_graph_item -v
+You can use /undo to undo and discard each aider commit.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added two-bucket/two_bucket.py to the chat
+
+two-bucket/two_bucket.py
+> 
+Added /tmp/aider-cache/keep/work/s11/two-bucket/.docs/instructions.md to 
+read-only files.
+Added /tmp/aider-cache/keep/work/s11/two-bucket/two_bucket_test.py to read-only 
+files.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+I'll implement the `measure` function to solve the two-bucket problem using BFS to find the shortest sequence of actions.
+
+The algorithm will:
+1. Use BFS to explore all possible states (bucket1_level, bucket2_level)
+2. Track the number of actions and which bucket we started with
+3. For each state, try all three possible actions: fill, empty, pour
+4. Stop when we reach a state where either bucket contains the goal amount
+5. Return (num_actions, which_bucket_has_goal, other_bucket_level)
+6. Raise ValueError if the goal is impossible to reach
+
+two-bucket/two_bucket.py
+```python
+<<<<<<< SEARCH
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    pass
+=======
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    """
+    Measure an exact number of liters using two buckets and strategic transfers.
+    
+    Args:
+        bucket_one: Capacity of bucket one
+        bucket_two: Capacity of bucket two
+        goal: Target number of liters to measure
+        start_bucket: Which bucket to fill first ("one" or "two")
+    
+    Returns:
+        Tuple of (num_actions, which_bucket_has_goal, other_bucket_level)
+    
+    Raises:
+        ValueError: If the goal is impossible to reach
+    """
+    from collections import deque
+    
+    # Check if goal is achievable
+    if goal > max(bucket_one, bucket_two):
+        raise ValueError("Goal is larger than either bucket")
+    
+    # Determine starting state based on which bucket to fill first
+    if start_bucket == "one":
+        initial_state = (bucket_one, 0)
+        start_idx = 0
+    else:
+        initial_state = (0, bucket_two)
+        start_idx = 1
+    
+    # BFS to find shortest path
+    queue = deque([(initial_state, 1)])  # (state, num_actions)
+    visited = {initial_state}
+    start_state = initial_state
+    
+    while queue:
+        (b1, b2), actions = queue.popleft()
+        
+        # Check if we've reached the goal
+        if b1 == goal:
+            return (actions, "one", b2)
+        if b2 == goal:
+            return (actions, "two", b1)
+        
+        # Generate next states
+        next_states = []
+        
+        # Action 1: Empty bucket one
+        next_states.append((0, b2))
+        
+        # Action 2: Empty bucket two
+        next_states.append((b1, 0))
+        
+        # Action 3: Fill bucket one
+        next_states.append((bucket_one, b2))
+        
+        # Action 4: Fill bucket two
+        next_states.append((b1, bucket_two))
+        
+        # Action 5: Pour from bucket one to bucket two
+        pour_amount = min(b1, bucket_two - b2)
+        next_states.append((b1 - pour_amount, b2 + pour_amount))
+        
+        # Action 6: Pour from bucket two to bucket one
+        pour_amount = min(b2, bucket_one - b1)
+        next_states.append((b1 + pour_amount, b2 - pour_amount))
+        
+        # Process next states
+        for next_state in next_states:
+            # Rule: Cannot end in a state where start bucket is empty and other is full
+            if next_state == start_state:
+                continue
+            
+            if start_idx == 0:  # Started with bucket one
+                if next_state == (0, bucket_two):
+                    continue
+            else:  # Started with bucket two
+                if next_state == (bucket_one, 0):
+                    continue
+            
+            if next_state not in visited:
+                visited.add(next_state)
+                queue.append((next_state, actions + 1))
+    
+    # Goal is not reachable
+    raise ValueError("No solution found")
+>>>>>>> REPLACE
+```
+
+```bash
+cd two-bucket && python -m pytest two_bucket_test.py -v
+```
+Tokens: 11k sent, 827 received. Cost: $0.02 message, $0.13 session.
+Applied edit to two-bucket/two_bucket.py
+Commit 804bca1 feat: implement two-bucket measurement using BFS algorithm
+
+cd two-bucket && python -m pytest two_bucket_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+.........                                                                [100%]
+9 passed in 0.02s
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added poker/poker.py to the chat
+
+poker/poker.py
+> 
+Added /tmp/aider-cache/keep/work/s11/poker/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/keep/work/s11/poker/poker_test.py to read-only files.
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+I'll implement the poker hand evaluation system to find the best hand(s) from a list.
+
+The implementation needs to:
+1. Parse each hand string into cards
+2. Classify each hand by rank (high card, pair, two pair, etc.)
+3. Compare hands using tie-breaking rules
+4. Return the best hand(s)
+
+Here's the implementation:
+
+poker/poker.py
+```python
+<<<<<<< SEARCH
+def best_hands(hands):
+    pass
+=======
+def best_hands(hands):
+    """
+    Given a list of poker hands, return a list of the best hand(s).
+    
+    Args:
+        hands: List of poker hand strings (e.g., ["4S 5S 7H 8D JC", ...])
+    
+    Returns:
+        List of best hand(s) as strings
+    """
+    def parse_hand(hand_str):
+        """Parse a hand string into a list of (rank, suit) tuples."""
+        cards = hand_str.split()
+        parsed = []
+        for card in cards:
+            rank = card[:-1]
+            suit = card[-1]
+            parsed.append((rank, suit))
+        return parsed
+    
+    def rank_value(rank):
+        """Convert rank to numeric value for comparison."""
+        rank_map = {'2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8,
+                    '9': 9, '10': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14}
+        return rank_map[rank]
+    
+    def classify_hand(cards):
+        """Classify a hand and return (hand_rank, tie_breakers)."""
+        ranks = [rank_value(card[0]) for card in cards]
+        suits = [card[1] for card in cards]
+        
+        rank_counts = {}
+        for rank in ranks:
+            rank_counts[rank] = rank_counts.get(rank, 0) + 1
+        
+        counts = sorted(rank_counts.items(), key=lambda x: (x[1], x[0]), reverse=True)
+        count_pattern = tuple(count for _, count in counts)
+        
+        is_flush = len(set(suits)) == 1
+        
+        sorted_ranks = sorted(ranks, reverse=True)
+        is_straight = False
+        straight_high = 0
+        
+        # Check for regular straight
+        if sorted_ranks == list(range(sorted_ranks[0], sorted_ranks[0] - 5, -1)):
+            is_straight = True
+            straight_high = sorted_ranks[0]
+        # Check for A-2-3-4-5 straight (wheel)
+        elif sorted_ranks == [14, 5, 4, 3, 2]:
+            is_straight = True
+            straight_high = 5  # In a wheel, 5 is the high card
+        
+        # Determine hand rank and tie breakers
+        if is_straight and is_flush:
+            hand_rank = 8  # Straight flush
+            tie_breakers = (straight_high,)
+        elif count_pattern == (4, 1):
+            hand_rank = 7  # Four of a kind
+            quad_rank = counts[0][0]
+            kicker = counts[1][0]
+            tie_breakers = (quad_rank, kicker)
+        elif count_pattern == (3, 2):
+            hand_rank = 6  # Full house
+            trips_rank = counts[0][0]
+            pair_rank = counts[1][0]
+            tie_breakers = (trips_rank, pair_rank)
+        elif is_flush:
+            hand_rank = 5  # Flush
+            tie_breakers = tuple(sorted_ranks)
+        elif is_straight:
+            hand_rank = 4  # Straight
+            tie_breakers = (straight_high,)
+        elif count_pattern == (3, 1, 1):
+            hand_rank = 3  # Three of a kind
+            trips_rank = counts[0][0]
+            kickers = sorted([counts[1][0], counts[2][0]], reverse=True)
+            tie_breakers = (trips_rank,) + tuple(kickers)
+        elif count_pattern == (2, 2, 1):
+            hand_rank = 2  # Two pair
+            pair1 = max(counts[0][0], counts[1][0])
+            pair2 = min(counts[0][0], counts[1][0])
+            kicker = counts[2][0]
+            tie_breakers = (pair1, pair2, kicker)
+        elif count_pattern == (2, 1, 1, 1):
+            hand_rank = 1  # One pair
+            pair_rank = counts[0][0]
+            kickers = sorted([counts[1][0], counts[2][0], counts[3][0]], reverse=True)
+            tie_breakers = (pair_rank,) + tuple(kickers)
+        else:
+            hand_rank = 0  # High card
+            tie_breakers = tuple(sorted_ranks)
+        
+        return (hand_rank, tie_breakers)
+    
+    # Classify all hands
+    classified = []
+    for hand in hands:
+        cards = parse_hand(hand)
+        classification = classify_hand(cards)
+        classified.append((hand, classification))
+    
+    # Find the best classification
+    best = max(classified, key=lambda x: x[1])
+    best_rank = best[1]
+    
+    # Return all hands with the best classification
+    return [hand for hand, classification in classified if classification == best_rank]
+>>>>>>> REPLACE
+```
+
+```bash
+cd poker && python -m pytest poker_test.py -v
+```
+Tokens: 13k sent, 1.2k received. Cost: $0.02 message, $0.15 session.
+Applied edit to poker/poker.py
+Commit bd81bb5 feat: implement poker hand evaluator with ranking and comparison
+
+cd poker && python -m pytest poker_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+.....................................                                    [100%]
+37 passed in 0.05s
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added bowling/bowling.py to the chat
+
+bowling/bowling.py
+> 
+Added /tmp/aider-cache/keep/work/s11/bowling/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/keep/work/s11/bowling/bowling_test.py to read-only files.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+I'll implement the bowling game scorer. The key points are:
+
+1. Track all rolls and validate them
+2. Handle 10 frames with special logic for the 10th frame
+3. Calculate scores with bonuses for strikes (next 2 rolls) and spares (next 1 roll)
+4. Validate that the game is complete before scoring
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+class BowlingGame:
+    def __init__(self):
+        pass
+
+    def roll(self, pins):
+        pass
+
+    def score(self):
+        pass
+=======
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+        self.frame = 1
+
+    def roll(self, pins):
+        """Record a roll and validate it."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("Negative roll is invalid")
+        if pins > 10:
+            raise Exception("Roll cannot score more than 10 points")
+        
+        # Check if game is already complete
+        if self.frame > 10:
+            raise Exception("Cannot roll after game is over")
+        
+        # Special handling for frame 10
+        if self.frame == 10:
+            self._handle_tenth_frame(pins)
+        else:
+            self._handle_regular_frame(pins)
+
+    def _handle_regular_frame(self, pins):
+        """Handle rolls in frames 1-9."""
+        # If this is the first roll of a frame
+        if len(self.rolls) % 2 == 0 or (len(self.rolls) > 0 and self._is_strike_at(len(self.rolls) - 1)):
+            # First roll of frame or after a strike
+            if pins == 10:
+                # Strike - move to next frame
+                self.rolls.append(pins)
+                self.frame += 1
+            else:
+                self.rolls.append(pins)
+        else:
+            # Second roll of frame
+            prev_roll = self.rolls[-1]
+            if prev_roll + pins > 10:
+                raise Exception("Two rolls in a frame cannot score more than 10 points")
+            self.rolls.append(pins)
+            self.frame += 1
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+        
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+            
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+            
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+            
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+        
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+            
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+            
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+                    raise Exception("Cannot roll after bonus roll for spare")
+
+    def _get_frame_10_start(self):
+        """Find the starting index of frame 10."""
+        roll_idx = 0
+        frame_num = 1
+        
+        for i, roll in enumerate(self.rolls):
+            if frame_num == 10:
+                return i
+            if roll == 10:  # Strike
+                frame_num += 1
+            else:
+                roll_idx += 1
+                if roll_idx == 2:  # End of regular frame
+                    roll_idx = 0
+                    frame_num += 1
+        
+        return len(self.rolls)
+
+    def _is_strike_at(self, idx):
+        """Check if the roll at idx is a strike."""
+        return idx < len(self.rolls) and self.rolls[idx] == 10
+
+    def score(self):
+        """Calculate the total score."""
+        # Validate game is complete
+        if not self._is_game_complete():
+            raise Exception("Score cannot be calculated for an incomplete game")
+        
+        total = 0
+        roll_idx = 0
+        
+        for frame_num in range(1, 11):
+            if frame_num < 10:
+                if self.rolls[roll_idx] == 10:
+                    # Strike
+                    total += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                    roll_idx += 1
+                elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                    # Spare
+                    total += 10 + self.rolls[roll_idx + 2]
+                    roll_idx += 2
+                else:
+                    # Open frame
+                    total += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                    roll_idx += 2
+            else:
+                # 10th frame: just sum all remaining rolls
+                while roll_idx < len(self.rolls):
+                    total += self.rolls[roll_idx]
+                    roll_idx += 1
+        
+        return total
+
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) == 0:
+            return False
+        
+        roll_idx = 0
+        
+        for frame_num in range(1, 10):
+            if roll_idx >= len(self.rolls):
+                return False
+            
+            if self.rolls[roll_idx] == 10:
+                # Strike
+                roll_idx += 1
+            else:
+                # Not a strike, need 2 rolls
+                if roll_idx + 1 >= len(self.rolls):
+                    return False
+                roll_idx += 2
+        
+        # For frame 10, need to check how many rolls are needed
+        if roll_idx >= len(self.rolls):
+            return False
+        
+        first_10th = self.rolls[roll_idx]
+        
+        if first_10th == 10:
+            # Strike in 10th, need 2 more rolls
+            return roll_idx + 3 <= len(self.rolls)
+        else:
+            # Not a strike
+            if roll_idx + 1 >= len(self.rolls):
+                return False
+            
+            second_10th = self.rolls[roll_idx + 1]
+            
+            if first_10th + second_10th == 10:
+                # Spare in 10th, need 1 more roll
+                return roll_idx + 3 <= len(self.rolls)
+            else:
+                # Open frame in 10th
+                return roll_idx + 2 <= len(self.rolls)
+>>>>>>> REPLACE
+```
+
+```bash
+cd bowling && python -m pytest bowling_test.py -v
+```
+Tokens: 16k sent, 1.9k received. Cost: $0.03 message, $0.18 session.
+Applied edit to bowling/bowling.py
+Commit 90e6613 feat: implement bowling game scorer with frame tracking
+
+cd bowling && python -m pytest bowling_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+.FF.FF...FFFFFFFF..F.F.FFFFFFF.                                          [100%]
+=================================== FAILURES ===================================
+________ BowlingTest.test_a_spare_followed_by_zeros_is_worth_ten_points ________
+
+self = <bowling_test.BowlingTest testMethod=test_a_spare_followed_by_zeros_is_worth_ten_points>
+
+    def test_a_spare_followed_by_zeros_is_worth_ten_points(self):
+        rolls = [6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77b9370>, pins = 0
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once _
+
+self = <bowling_test.BowlingTest testMethod=test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once>
+
+    def test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 7]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c79874d0>, pins = 7
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once _
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once>
+
+    def test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 7, 1]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77b9580>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus _
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus>
+
+    def test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77b9bb0>, pins = 7
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:122: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77ba330>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c7985c70>, pins = 7
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77b8ce0>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77b9220>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+___________ BowlingTest.test_cannot_roll_after_bonus_roll_for_spare ____________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_after_bonus_roll_for_spare>
+
+    def test_cannot_roll_after_bonus_roll_for_spare(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 2]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77bb050>, pins = 7
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+__________ BowlingTest.test_cannot_roll_after_bonus_rolls_for_strike ___________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_after_bonus_rolls_for_strike>
+
+    def test_cannot_roll_after_bonus_rolls_for_strike(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 3, 2]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77bb8f0>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_________ BowlingTest.test_cannot_roll_if_game_already_has_ten_frames __________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_if_game_already_has_ten_frames>
+
+    def test_cannot_roll_if_game_already_has_ten_frames(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:171: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cf6b0>, pins = 0
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+________ BowlingTest.test_consecutive_spares_each_get_a_one_roll_bonus _________
+
+self = <bowling_test.BowlingTest testMethod=test_consecutive_spares_each_get_a_one_roll_bonus>
+
+    def test_consecutive_spares_each_get_a_one_roll_bonus(self):
+        rolls = [5, 5, 3, 7, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77baf90>, pins = 0
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+__ BowlingTest.test_points_scored_in_the_roll_after_a_spare_are_counted_twice __
+
+self = <bowling_test.BowlingTest testMethod=test_points_scored_in_the_roll_after_a_spare_are_counted_twice>
+
+    def test_points_scored_in_the_roll_after_a_spare_are_counted_twice(self):
+        rolls = [6, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c7987320>, pins = 0
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll _
+
+self = <bowling_test.BowlingTest testMethod=test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll>
+
+    def test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 7, 3]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cec90>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cc980>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+________ BowlingTest.test_should_be_able_to_score_a_game_with_all_zeros ________
+
+self = <bowling_test.BowlingTest testMethod=test_should_be_able_to_score_a_game_with_all_zeros>
+
+    def test_should_be_able_to_score_a_game_with_all_zeros(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cd250>, pins = 0
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+__ BowlingTest.test_should_be_able_to_score_a_game_with_no_strikes_or_spares ___
+
+self = <bowling_test.BowlingTest testMethod=test_should_be_able_to_score_a_game_with_no_strikes_or_spares>
+
+    def test_should_be_able_to_score_a_game_with_no_strikes_or_spares(self):
+        rolls = [3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cda60>, pins = 3
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+___ BowlingTest.test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls ____
+
+self = <bowling_test.BowlingTest testMethod=test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls>
+
+    def test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77bb020>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike _
+
+self = <bowling_test.BowlingTest testMethod=test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike>
+
+    def test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cd6a0>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike _
+
+self = <bowling_test.BowlingTest testMethod=test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike>
+
+    def test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77cf440>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+_ BowlingTest.test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 5]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:20: in roll
+    self._handle_tenth_frame(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x71f9c77ce660>, pins = 10
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+    
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+    
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+    
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+    
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+    
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+    
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+>                   raise Exception("Cannot roll after bonus roll for spare")
+E                   Exception: Cannot roll after bonus roll for spare
+
+bowling/bowling.py:116: Exception
+=========================== short test summary info ============================
+FAILED bowling/bowling_test.py::BowlingTest::test_a_spare_followed_by_zeros_is_worth_ten_points
+FAILED bowling/bowling_test.py::BowlingTest::test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_after_bonus_roll_for_spare
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_after_bonus_rolls_for_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_if_game_already_has_ten_frames
+FAILED bowling/bowling_test.py::BowlingTest::test_consecutive_spares_each_get_a_one_roll_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_points_scored_in_the_roll_after_a_spare_are_counted_twice
+FAILED bowling/bowling_test.py::BowlingTest::test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll
+FAILED bowling/bowling_test.py::BowlingTest::test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+FAILED bowling/bowling_test.py::BowlingTest::test_should_be_able_to_score_a_game_with_all_zeros
+FAILED bowling/bowling_test.py::BowlingTest::test_should_be_able_to_score_a_game_with_no_strikes_or_spares
+FAILED bowling/bowling_test.py::BowlingTest::test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls
+FAILED bowling/bowling_test.py::BowlingTest::test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+21 failed, 10 passed in 0.65s
+Added 2061 lines of output to the chat.
+The issue is that the bowling implementation has a fundamental problem with how it's tracking frames and handling the 10th frame. The main problems are:
+
+1. The logic for detecting when we're in frame 10 is flawed - it's trying to count frames but the calculation is wrong
+2. The `_handle_tenth_frame` method is being called even when we're not in frame 10 yet
+3. The frame tracking doesn't properly account for strikes in frames 1-9
+
+I need to rewrite this with a cleaner approach that properly tracks which frame we're in:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+        self.frame = 1
+
+    def roll(self, pins):
+        """Record a roll and validate it."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("Negative roll is invalid")
+        if pins > 10:
+            raise Exception("Roll cannot score more than 10 points")
+        
+        # Check if game is already complete
+        if self.frame > 10:
+            raise Exception("Cannot roll after game is over")
+        
+        # Special handling for frame 10
+        if self.frame == 10:
+            self._handle_tenth_frame(pins)
+        else:
+            self._handle_regular_frame(pins)
+
+    def _handle_regular_frame(self, pins):
+        """Handle rolls in frames 1-9."""
+        # If this is the first roll of a frame
+        if len(self.rolls) % 2 == 0 or (len(self.rolls) > 0 and self._is_strike_at(len(self.rolls) - 1)):
+            # First roll of frame or after a strike
+            if pins == 10:
+                # Strike - move to next frame
+                self.rolls.append(pins)
+                self.frame += 1
+            else:
+                self.rolls.append(pins)
+        else:
+            # Second roll of frame
+            prev_roll = self.rolls[-1]
+            if prev_roll + pins > 10:
+                raise Exception("Two rolls in a frame cannot score more than 10 points")
+            self.rolls.append(pins)
+            self.frame += 1
+
+    def _handle_tenth_frame(self, pins):
+        """Handle rolls in frame 10 (special rules)."""
+        frame_start_idx = len(self.rolls)
+        
+        # First roll of 10th frame
+        if frame_start_idx == len([r for r in self.rolls if True]):  # Always true, just counting
+            # Count rolls in frame 10
+            rolls_in_10th = len(self.rolls) - (len(self.rolls) - frame_start_idx)
+            
+            # Find where frame 10 starts
+            roll_idx = 0
+            frame_num = 1
+            frame_10_start = 0
+            
+            for i, roll in enumerate(self.rolls):
+                if frame_num == 10:
+                    frame_10_start = i
+                    break
+                if roll == 10:  # Strike
+                    frame_num += 1
+                else:
+                    roll_idx += 1
+                    if roll_idx == 2:  # End of regular frame
+                        roll_idx = 0
+                        frame_num += 1
+            
+            rolls_in_10th = len(self.rolls) - frame_10_start
+        else:
+            rolls_in_10th = len(self.rolls) - self._get_frame_10_start()
+        
+        if rolls_in_10th == 0:
+            # First roll of 10th frame
+            self.rolls.append(pins)
+        elif rolls_in_10th == 1:
+            # Second roll of 10th frame
+            first_roll = self.rolls[-1]
+            
+            if first_roll == 10:
+                # First roll was a strike, any value is ok for second
+                if pins > 10:
+                    raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                self.rolls.append(pins)
+            else:
+                # First roll wasn't a strike
+                if first_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+                self.rolls.append(pins)
+        else:  # rolls_in_10th == 2
+            # Third roll of 10th frame
+            first_roll = self.rolls[-2]
+            second_roll = self.rolls[-1]
+            
+            if first_roll == 10:
+                # First was a strike
+                if second_roll == 10:
+                    # Both strikes, third can be anything up to 10
+                    if pins > 10:
+                        raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # First strike, second not
+                    if second_roll + pins > 10:
+                        raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                    self.rolls.append(pins)
+            else:
+                # First wasn't a strike, so second must complete the spare
+                if first_roll + second_roll == 10:
+                    # It's a spare, third roll is a bonus
+                    if pins > 10:
+                        raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    self.rolls.append(pins)
+                else:
+                    # Open frame, shouldn't have a third roll
+                    raise Exception("Cannot roll after bonus roll for spare")
+
+    def _get_frame_10_start(self):
+        """Find the starting index of frame 10."""
+        roll_idx = 0
+        frame_num = 1
+        
+        for i, roll in enumerate(self.rolls):
+            if frame_num == 10:
+                return i
+            if roll == 10:  # Strike
+                frame_num += 1
+            else:
+                roll_idx += 1
+                if roll_idx == 2:  # End of regular frame
+                    roll_idx = 0
+                    frame_num += 1
+        
+        return len(self.rolls)
+
+    def _is_strike_at(self, idx):
+        """Check if the roll at idx is a strike."""
+        return idx < len(self.rolls) and self.rolls[idx] == 10
+
+    def score(self):
+        """Calculate the total score."""
+        # Validate game is complete
+        if not self._is_game_complete():
+            raise Exception("Score cannot be calculated for an incomplete game")
+        
+        total = 0
+        roll_idx = 0
+        
+        for frame_num in range(1, 11):
+            if frame_num < 10:
+                if self.rolls[roll_idx] == 10:
+                    # Strike
+                    total += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                    roll_idx += 1
+                elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                    # Spare
+                    total += 10 + self.rolls[roll_idx + 2]
+                    roll_idx += 2
+                else:
+                    # Open frame
+                    total += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                    roll_idx += 2
+            else:
+                # 10th frame: just sum all remaining rolls
+                while roll_idx < len(self.rolls):
+                    total += self.rolls[roll_idx]
+                    roll_idx += 1
+        
+        return total
+
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) == 0:
+            return False
+        
+        roll_idx = 0
+        
+        for frame_num in range(1, 10):
+            if roll_idx >= len(self.rolls):
+                return False
+            
+            if self.rolls[roll_idx] == 10:
+                # Strike
+                roll_idx += 1
+            else:
+                # Not a strike, need 2 rolls
+                if roll_idx + 1 >= len(self.rolls):
+                    return False
+                roll_idx += 2
+        
+        # For frame 10, need to check how many rolls are needed
+        if roll_idx >= len(self.rolls):
+            return False
+        
+        first_10th = self.rolls[roll_idx]
+        
+        if first_10th == 10:
+            # Strike in 10th, need 2 more rolls
+            return roll_idx + 3 <= len(self.rolls)
+        else:
+            # Not a strike
+            if roll_idx + 1 >= len(self.rolls):
+                return False
+            
+            second_10th = self.rolls[roll_idx + 1]
+            
+            if first_10th + second_10th == 10:
+                # Spare in 10th, need 1 more roll
+                return roll_idx + 3 <= len(self.rolls)
+            else:
+                # Open frame in 10th
+                return roll_idx + 2 <= len(self.rolls)
+=======
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+
+    def roll(self, pins):
+        """Record a roll and validate it."""
+        # Validate pin count
+        if pins < 0:
+            raise Exception("Negative roll is invalid")
+        if pins > 10:
+            raise Exception("Roll cannot score more than 10 points")
+        
+        # Check if game is already complete
+        if self._is_complete():
+            raise Exception("Cannot roll after game is over")
+        
+        # Determine current frame and position
+        frame, position = self._get_frame_and_position()
+        
+        # Validate the roll for this frame and position
+        self._validate_roll(pins, frame, position)
+        
+        self.rolls.append(pins)
+
+    def _get_frame_and_position(self):
+        """Return (frame_num, position_in_frame) for the next roll."""
+        roll_idx = 0
+        frame_num = 1
+        
+        # Count through frames 1-9
+        while frame_num < 10 and roll_idx < len(self.rolls):
+            if self.rolls[roll_idx] == 10:  # Strike
+                frame_num += 1
+                roll_idx += 1
+            else:
+                # Regular frame or spare - takes 2 rolls
+                roll_idx += 2
+                frame_num += 1
+        
+        # Now determine position in current frame
+        if frame_num < 10:
+            # Frames 1-9: either starting a new frame or second roll
+            if roll_idx >= len(self.rolls):
+                return (frame_num, 0)  # First roll of frame
+            # Check if previous frame ended
+            if self.rolls[roll_idx - 1] == 10:
+                return (frame_num, 0)  # First roll (after strike)
+            else:
+                return (frame_num - 1, 1)  # Second roll
+        else:
+            # Frame 10
+            rolls_in_10th = len(self.rolls) - roll_idx
+            return (10, rolls_in_10th)
+
+    def _validate_roll(self, pins, frame, position):
+        """Validate a roll for the given frame and position."""
+        if frame < 10:
+            if position == 0:
+                # First roll of regular frame - no additional constraints
+                pass
+            else:
+                # Second roll of regular frame
+                prev_roll = self.rolls[-1]
+                if prev_roll + pins > 10:
+                    raise Exception("Two rolls in a frame cannot score more than 10 points")
+        else:
+            # Frame 10
+            if position == 0:
+                # First roll of 10th frame - no constraints
+                pass
+            elif position == 1:
+                # Second roll of 10th frame
+                first_roll = self.rolls[-1]
+                if first_roll == 10:
+                    # First was strike, any value up to 10 is OK
+                    if pins > 10:
+                        raise Exception("Bonus roll after a strike in the last frame cannot score more than 10 points")
+                else:
+                    # First wasn't strike
+                    if first_roll + pins > 10:
+                        raise Exception("Two rolls in a frame cannot score more than 10 points")
+            elif position == 2:
+                # Third roll of 10th frame
+                first = self.rolls[-2]
+                second = self.rolls[-1]
+                
+                if first == 10:
+                    # First roll was strike
+                    if second == 10:
+                        # Both strikes, third can be anything up to 10
+                        if pins > 10:
+                            raise Exception("Second bonus roll after a strike in the last frame cannot score more than 10 points")
+                    else:
+                        # First strike, second not
+                        if second + pins > 10:
+                            raise Exception("Two bonus rolls after a strike in the last frame cannot score more than 10 points if one is a strike")
+                else:
+                    # First wasn't strike
+                    if first + second == 10:
+                        # Spare - third is bonus, up to 10
+                        if pins > 10:
+                            raise Exception("Bonus roll after a spare in the last frame cannot score more than 10 points")
+                    else:
+                        # Open frame - shouldn't have third roll
+                        raise Exception("Cannot roll after bonus roll for spare")
+
+    def _is_complete(self):
+        """Check if the game is already complete."""
+        if len(self.rolls) == 0:
+            return False
+        
+        roll_idx = 0
+        frame_num = 1
+        
+        # Count through frames 1-9
+        while frame_num < 10 and roll_idx < len(self.rolls):
+            if self.rolls[roll_idx] == 10:  # Strike
+                frame_num += 1
+                roll_idx += 1
+            else:
+                roll_idx += 2
+                frame_num += 1
+        
+        if frame_num < 10:
+            # Haven't reached frame 10 yet
+            return False
+        
+        # In frame 10
+        rolls_in_10th = len(self.rolls) - roll_idx
+        
+        if rolls_in_10th == 0:
+            return False  # Haven't started frame 10
+        
+        first = self.rolls[roll_idx]
+        
+        if first == 10:
+            # Strike in 10th - need 2 more rolls
+            return rolls_in_10th >= 3
+        else:
+            # Not a strike
+            if rolls_in_10th == 1:
+                return False  # Need second roll
+            
+            second = self.rolls[roll_idx + 1]
+            
+            if first + second == 10:
+                # Spare - need 1 more roll
+                return rolls_in_10th >= 3
+            else:
+                # Open frame
+                return rolls_in_10th >= 2
+
+    def score(self):
+        """Calculate the total score."""
+        # Validate game is complete
+        if not self._is_game_complete():
+            raise Exception("Score cannot be calculated for an incomplete game")
+        
+        total = 0
+        roll_idx = 0
+        
+        for frame_num in range(1, 11):
+            if frame_num < 10:
+                if self.rolls[roll_idx] == 10:
+                    # Strike
+                    total += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                    roll_idx += 1
+                elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                    # Spare
+                    total += 10 + self.rolls[roll_idx + 2]
+                    roll_idx += 2
+                else:
+                    # Open frame
+                    total += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                    roll_idx += 2
+            else:
+                # 10th frame: just sum all remaining rolls
+                while roll_idx < len(self.rolls):
+                    total += self.rolls[roll_idx]
+                    roll_idx += 1
+        
+        return total
+
+    def _is_game_complete(self):
+        """Check if all 10 frames are complete."""
+        return self._is_complete()
+>>>>>>> REPLACE
+```
+
+```bash
+cd bowling && python -m pytest bowling_test.py -v
+```
+Tokens: 65k sent, 3.5k received. Cost: $0.08 message, $0.26 session.
+Applied edit to bowling/bowling.py
+Commit 7bf7d76 fix: rewrite bowling game frame logic to properly handle frame 
+tracking
+
+cd bowling && python -m pytest bowling_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added go-counting/go_counting.py to the chat
+
+go-counting/go_counting.py
+> 
+Added /tmp/aider-cache/keep/work/s11/go-counting/.docs/instructions.md to 
+read-only files.
+Added /tmp/aider-cache/keep/work/s11/go-counting/go_counting_test.py to 
+read-only files.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+I'll implement the Go counting solution step by step.
+
+Let me analyze what's needed:
+
+1. The `Board` class needs to store the board state and dimensions
+2. `territory(x, y)` should find the territory containing a coordinate, return the owner (BLACK 'B', WHITE 'W', or NONE '') and the set of coordinates in that territory
+3. `territories()` should find all territories on the board for each player
+4. Need to handle coordinate validation
+5. Use flood-fill algorithm to find connected empty regions and determine ownership
+
+The key insight is that a territory belongs to a player if all stones bordering it are that player's stones. If bordered by both players' stones, it's NONE.
+
+Here's the implementation:
+
+go-counting/go_counting.py
+````python
+<<<<<<< SEARCH
+
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    def __init__(self, board):
+        pass
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        pass
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        pass
+=======
+BLACK = "B"
+WHITE = "W"
+NONE = ""
+
+
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    def __init__(self, board):
+        self.board = board
+        self.height = len(board)
+        self.width = len(board[0]) if board else 0
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        # Validate coordinates
+        if x < 0 or x >= self.width or y < 0 or y >= self.height:
+            raise ValueError("Invalid coordinate")
+
+        # If the coordinate is a stone, return empty territory
+        cell = self.board[y][x]
+        if cell != " ":
+            return (NONE, set())
+
+        # Flood fill to find all connected empty spaces
+        territory = set()
+        bordering_stones = set()
+        visited = set()
+
+        stack = [(x, y)]
+        while stack:
+            cx, cy = stack.pop()
+            if (cx, cy) in visited:
+                continue
+            visited.add((cx, cy))
+
+            cell = self.board[cy][cx]
+            if cell == " ":
+                territory.add((cx, cy))
+                # Check all 4 neighbors
+                for nx, ny in [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]:
+                    if 0 <= nx < self.width and 0 <= ny < self.height:
+                        if (nx, ny) not in visited:
+                            neighbor = self.board[ny][nx]
+                            if neighbor == " ":
+                                stack.append((nx, ny))
+                            else:
+                                bordering_stones.add(neighbor)
+            else:
+                # This is a stone, record it
+                bordering_stones.add(cell)
+
+        # Determine owner: if only one type of stone borders it, that player owns it
+        if len(bordering_stones) == 1:
+            owner = bordering_stones.pop()
+        else:
+            owner = NONE
+
+        return (owner, territory)
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        result = {BLACK: set(), WHITE: set(), NONE: set()}
+        visited = set()
+
+        for y in range(self.height):
+            for x in range(self.width):
+                if (x, y) not in visited and self.board[y][x] == " ":
+                    owner, territory = self.territory(x, y)
+                    result[owner].update(territory)
+                    visited.update(territory)
+
+        return result
+>>>>>>> REPLACE
+````
+
+The implementation:
+
+1. **`__init__`**: Stores the board and calculates its dimensions (height and width)
+
+2. **`territory(x, y)`**: 
+   - Validates coordinates (raises ValueError if invalid)
+   - Returns (NONE, empty set) if the coordinate is a stone
+   - Uses flood-fill to find all connected empty spaces
+   - Tracks which stones border the territory
+   - If only one type of stone borders it (all BLACK or all WHITE), that player owns it
+   - If bordered by both types or no stones, it's NONE
+
+3. **`territories()`**:
+   - Iterates through the board to find all empty spaces
+   - For each unvisited empty space, calls `territory()` to find its owner and coordinates
+   - Accumulates results in a dictionary keyed by owner
+   - Tracks visited coordinates to avoid processing the same territory twice
+
+```bash
+python -m pytest go-counting/go_counting_test.py -v
+```
+Tokens: 8.9k sent, 1.3k received. Cost: $0.02 message, $0.28 session.
+Applied edit to go-counting/go_counting.py
+Commit 6ca5b70 feat: implement Go territory counting with flood-fill algorithm
+
+python -m pytest go-counting/go_counting_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+...........                                                              [100%]
+11 passed in 0.03s
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+Dropping all files from the chat session.
+
+> 

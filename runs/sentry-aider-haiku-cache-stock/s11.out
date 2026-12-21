@@ -1,0 +1,4733 @@
+Analytics have been permanently disabled.
+
+You can skip this check with --no-gitignore
+Added .aider* to .gitignore
+Aider v0.86.2
+Model: anthropic/claude-haiku-4-5-20251001 with diff edit format, infinite 
+output
+Git repo: .git with 62 files
+Repo-map: using 4096 tokens, auto refresh
+
+> 
+Added proverb/proverb.py to the chat
+
+proverb/proverb.py
+> 
+Added /tmp/aider-cache/stock/work/s11/proverb/.docs/instructions.md to read-only
+files.
+Added /tmp/aider-cache/stock/work/s11/proverb/proverb_test.py to read-only 
+files.
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+Looking at the test file and instructions, I need to implement a `proverb` function that:
+
+1. Takes a variable number of items as arguments
+2. Takes an optional `qualifier` keyword argument
+3. Returns a list of strings forming the proverb
+4. For each consecutive pair of items, creates a line: "For want of a [item] the [next_item] was lost."
+5. Ends with: "And all for the want of a [qualifier] [first_item]." (or just first item if no qualifier)
+6. Returns an empty list if no items provided
+
+Here's my implementation:
+
+proverb/proverb.py
+````python
+<<<<<<< SEARCH
+def proverb():
+    pass
+=======
+def proverb(*rhyme_items, qualifier=None):
+    """Generate the proverb for the given items.
+    
+    Args:
+        *rhyme_items: Variable number of items to build the proverb from
+        qualifier: Optional qualifier to add before the first item in the final line
+        
+    Returns:
+        A list of strings forming the proverb
+    """
+    if not rhyme_items:
+        return []
+    
+    result = []
+    
+    # Build the main lines connecting consecutive items
+    for i in range(len(rhyme_items) - 1):
+        line = f"For want of a {rhyme_items[i]} the {rhyme_items[i + 1]} was lost."
+        result.append(line)
+    
+    # Build the final line
+    if qualifier:
+        final_line = f"And all for the want of a {qualifier} {rhyme_items[0]}."
+    else:
+        final_line = f"And all for the want of a {rhyme_items[0]}."
+    result.append(final_line)
+    
+    return result
+>>>>>>> REPLACE
+````
+
+Now let's run the tests to verify the implementation:
+
+```bash
+python -m pytest proverb/proverb_test.py -v
+```
+Tokens: 8.1k sent, 396 received. Cost: $0.01 message, $0.01 session.
+Applied edit to proverb/proverb.py
+Commit 7d3b13b feat: implement proverb function to generate rhyming proverbs
+
+python -m pytest proverb/proverb_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+........                                                                 [100%]
+8 passed in 0.02s
+
+proverb/.docs/instructions.md (read only)
+proverb/proverb_test.py (read only)
+proverb/proverb.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added sgf-parsing/sgf_parsing.py to the chat
+
+sgf-parsing/sgf_parsing.py
+> 
+Added /tmp/aider-cache/stock/work/s11/sgf-parsing/.docs/instructions.md to 
+read-only files.
+Added /tmp/aider-cache/stock/work/s11/sgf-parsing/sgf_parsing_test.py to 
+read-only files.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+Looking at the test file and instructions, I need to implement an SGF parser. Let me break down what's needed:
+
+1. Parse SGF format: `(;properties)(;properties)...` where properties are `KEY[value1][value2]...`
+2. Handle tree structure with nodes and children
+3. Validate that properties are uppercase
+4. Handle escape sequences in property values:
+   - `\` followed by whitespace: whitespace is converted/removed per SGF rules
+   - `\` followed by non-whitespace: insert the character as-is
+   - Tabs/other whitespace → spaces, except newlines stay as newlines
+5. Various error cases to catch
+
+Here's the implementation:
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+def parse(input_string):
+    pass
+=======
+def parse(input_string):
+    """Parse an SGF string and return the root SgfTree."""
+    if not input_string:
+        raise ValueError("tree missing")
+    
+    idx = 0
+    
+    # Skip whitespace
+    while idx < len(input_string) and input_string[idx].isspace():
+        idx += 1
+    
+    if idx >= len(input_string) or input_string[idx] != '(':
+        raise ValueError("tree missing")
+    
+    idx += 1  # skip '('
+    
+    # Parse the tree
+    root, idx = parse_tree(input_string, idx)
+    
+    return root
+
+
+def parse_tree(sgf, idx):
+    """Parse a tree starting at idx, return (SgfTree, next_idx)."""
+    # Skip whitespace
+    while idx < len(sgf) and sgf[idx].isspace():
+        idx += 1
+    
+    if idx >= len(sgf) or sgf[idx] != ';':
+        raise ValueError("tree with no nodes")
+    
+    # Parse the first node
+    root, idx = parse_node(sgf, idx)
+    
+    # Parse remaining nodes and variations
+    while idx < len(sgf):
+        # Skip whitespace
+        while idx < len(sgf) and sgf[idx].isspace():
+            idx += 1
+        
+        if idx >= len(sgf):
+            break
+        
+        if sgf[idx] == ';':
+            # Another node in sequence
+            child, idx = parse_node(sgf, idx)
+            # Chain it as a child
+            current = root
+            while current.children:
+                current = current.children[0]
+            current.children.append(child)
+        elif sgf[idx] == '(':
+            # Variation (child tree)
+            idx += 1  # skip '('
+            child, idx = parse_tree(sgf, idx)
+            root.children.append(child)
+            # Skip whitespace and ')'
+            while idx < len(sgf) and sgf[idx].isspace():
+                idx += 1
+            if idx < len(sgf) and sgf[idx] == ')':
+                idx += 1
+        elif sgf[idx] == ')':
+            # End of this tree
+            idx += 1
+            break
+        else:
+            break
+    
+    return root, idx
+
+
+def parse_node(sgf, idx):
+    """Parse a node starting at idx, return (SgfTree, next_idx)."""
+    if idx >= len(sgf) or sgf[idx] != ';':
+        raise ValueError("tree missing")
+    
+    idx += 1  # skip ';'
+    properties = {}
+    
+    while idx < len(sgf):
+        # Skip whitespace
+        while idx < len(sgf) and sgf[idx].isspace():
+            idx += 1
+        
+        if idx >= len(sgf):
+            break
+        
+        # Check for end of node
+        if sgf[idx] in '();':
+            break
+        
+        # Parse property
+        # Property name must be uppercase letters
+        prop_start = idx
+        while idx < len(sgf) and sgf[idx].isupper():
+            idx += 1
+        
+        if idx == prop_start:
+            # No property name found
+            break
+        
+        prop_name = sgf[prop_start:idx]
+        
+        # Check for lowercase letters in property name
+        if any(c.islower() for c in prop_name):
+            raise ValueError("property must be in uppercase")
+        
+        # Skip whitespace
+        while idx < len(sgf) and sgf[idx].isspace():
+            idx += 1
+        
+        # Expect property values in brackets
+        if idx >= len(sgf) or sgf[idx] != '[':
+            raise ValueError("properties without delimiter")
+        
+        # Parse property values
+        values = []
+        while idx < len(sgf) and sgf[idx] == '[':
+            idx += 1  # skip '['
+            value, idx = parse_property_value(sgf, idx)
+            values.append(value)
+            
+            # Skip whitespace
+            while idx < len(sgf) and sgf[idx].isspace():
+                idx += 1
+        
+        properties[prop_name] = values
+    
+    return SgfTree(properties=properties), idx
+
+
+def parse_property_value(sgf, idx):
+    """Parse a property value starting after '[', return (value, next_idx)."""
+    value = []
+    
+    while idx < len(sgf):
+        ch = sgf[idx]
+        
+        if ch == ']':
+            # End of value
+            idx += 1
+            break
+        elif ch == '\\':
+            # Escape sequence
+            idx += 1
+            if idx >= len(sgf):
+                raise ValueError("incomplete escape sequence")
+            
+            next_ch = sgf[idx]
+            
+            if next_ch == '\n':
+                # Escaped newline - consume and skip
+                idx += 1
+                # Don't add anything to value
+            elif next_ch == '\t':
+                # Escaped tab - becomes space
+                idx += 1
+                value.append(' ')
+            elif next_ch == ' ':
+                # Escaped space - becomes space
+                idx += 1
+                value.append(' ')
+            else:
+                # Non-whitespace after backslash - add as-is
+                value.append(next_ch)
+                idx += 1
+        elif ch == '\t':
+            # Unescaped tab - becomes space
+            value.append(' ')
+            idx += 1
+        elif ch == '\n':
+            # Unescaped newline - stays as newline
+            value.append('\n')
+            idx += 1
+        elif ch in ' ':
+            # Regular space - stays as space
+            value.append(ch)
+            idx += 1
+        else:
+            # Regular character
+            value.append(ch)
+            idx += 1
+    
+    return ''.join(value), idx
+>>>>>>> REPLACE
+````
+
+The implementation:
+1. Parses the SGF tree structure with proper error handling
+2. Handles property parsing with uppercase validation
+3. Processes escape sequences according to SGF Text type rules
+4. Converts tabs to spaces, preserves newlines, handles escaped characters
+5. Builds the tree structure with nodes and children
+
+Let's test it:
+
+```bash
+python -m pytest sgf-parsing/sgf_parsing_test.py -v
+```
+Tokens: 10k sent, 1.5k received. Cost: $0.02 message, $0.03 session.
+Applied edit to sgf-parsing/sgf_parsing.py
+Commit 3eefb06 feat: implement sgf parser with tree structure support
+
+python -m pytest sgf-parsing/sgf_parsing_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+F...................F..                                                  [100%]
+=================================== FAILURES ===================================
+__________________ SgfParsingTest.test_all_lowercase_property __________________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_all_lowercase_property>
+
+    def test_all_lowercase_property(self):
+        input_string = "(;a[b])"
+>       with self.assertRaises(ValueError) as err:
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: ValueError not raised
+
+sgf-parsing/sgf_parsing_test.py:59: AssertionError
+_______________ SgfParsingTest.test_upper_and_lowercase_property _______________
+
+self = <sgf_parsing_test.SgfParsingTest testMethod=test_upper_and_lowercase_property>
+
+    def test_upper_and_lowercase_property(self):
+        input_string = "(;Aa[b])"
+        with self.assertRaises(ValueError) as err:
+            parse(input_string)
+        self.assertEqual(type(err.exception), ValueError)
+>       self.assertEqual(err.exception.args[0], "property must be in uppercase")
+E       AssertionError: 'properties without delimiter' != 'property must be in uppercase'
+E       - properties without delimiter
+E       + property must be in uppercase
+
+sgf-parsing/sgf_parsing_test.py:69: AssertionError
+=========================== short test summary info ============================
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_all_lowercase_property
+FAILED sgf-parsing/sgf_parsing_test.py::SgfParsingTest::test_upper_and_lowercase_property
+2 failed, 21 passed in 0.08s
+Added 32 lines of output to the chat.
+Looking at the failures, I need to fix the property name validation:
+
+1. **test_all_lowercase_property**: Input `(;a[b])` should raise "property must be in uppercase" but it's not raising any error because the property name parser only accepts uppercase letters, so it finds no property name and breaks.
+
+2. **test_upper_and_lowercase_property**: Input `(;Aa[b])` should raise "property must be in uppercase" but it's raising "properties without delimiter" because after parsing `A`, the next character `a` is not uppercase, so it stops at `A` and treats `a[b]` as invalid.
+
+The issue is that I need to:
+1. Parse property names that may include lowercase letters
+2. Then validate that they are ALL uppercase
+3. Raise the validation error BEFORE checking for the delimiter
+
+Here are the fixes:
+
+sgf-parsing/sgf_parsing.py
+````python
+<<<<<<< SEARCH
+        # Parse property
+        # Property name must be uppercase letters
+        prop_start = idx
+        while idx < len(sgf) and sgf[idx].isupper():
+            idx += 1
+        
+        if idx == prop_start:
+            # No property name found
+            break
+        
+        prop_name = sgf[prop_start:idx]
+        
+        # Check for lowercase letters in property name
+        if any(c.islower() for c in prop_name):
+            raise ValueError("property must be in uppercase")
+=======
+        # Parse property
+        # Property name must be letters (we'll validate uppercase next)
+        prop_start = idx
+        while idx < len(sgf) and sgf[idx].isalpha():
+            idx += 1
+        
+        if idx == prop_start:
+            # No property name found
+            break
+        
+        prop_name = sgf[prop_start:idx]
+        
+        # Check that property name is all uppercase
+        if prop_name != prop_name.upper():
+            raise ValueError("property must be in uppercase")
+>>>>>>> REPLACE
+````
+
+This change allows the parser to consume both uppercase and lowercase letters when parsing the property name, then validates that the entire property name is uppercase before proceeding. This will correctly catch both "a[b]" and "Aa[b]" as invalid.
+
+```bash
+python -m pytest sgf-parsing/sgf_parsing_test.py -v
+```
+Tokens: 13k sent, 482 received. Cost: $0.02 message, $0.04 session.
+Applied edit to sgf-parsing/sgf_parsing.py
+Commit f786d91 fix: validate property names are all uppercase
+
+python -m pytest sgf-parsing/sgf_parsing_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+sgf-parsing/.docs/instructions.md (read only)
+sgf-parsing/sgf_parsing_test.py (read only)
+sgf-parsing/sgf_parsing.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added pov/pov.py to the chat
+
+pov/pov.py
+> 
+Added /tmp/aider-cache/stock/work/s11/pov/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/stock/work/s11/pov/pov_test.py to read-only files.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+Looking at the instructions and tests, I need to implement:
+
+1. `from_pov(from_node)`: Re-root the tree so that `from_node` becomes the root, with the original structure inverted along the path
+2. `path_to(from_node, to_node)`: Find the path between two nodes in the tree
+
+The key insight is that:
+- `from_pov` needs to find the target node, then reverse the parent-child relationships along the path back to the root
+- `path_to` needs to find paths between any two nodes by potentially re-rooting the tree
+
+Here's my implementation:
+
+pov/pov.py
+````python
+<<<<<<< SEARCH
+    def from_pov(self, from_node):
+        pass
+
+    def path_to(self, from_node, to_node):
+        pass
+=======
+    def from_pov(self, from_node):
+        """Re-root the tree so from_node becomes the root."""
+        # Find the path from root to from_node
+        path = self._find_path_to_node(from_node)
+        
+        if path is None:
+            raise ValueError("Tree could not be reoriented")
+        
+        # If from_node is already the root, return a copy
+        if not path:
+            return self._copy()
+        
+        # Build new tree by reversing relationships along the path
+        # path[0] is self (root), path[-1] is from_node
+        new_root = Tree(from_node)
+        
+        # Walk backwards through the path, building parent-child relationships
+        current = new_root
+        for i in range(len(path) - 2, -1, -1):
+            parent_label = path[i]
+            parent_node = self._find_node(parent_label)
+            
+            # Create new parent node
+            new_parent = Tree(parent_label)
+            current.children.append(new_parent)
+            
+            # Add all siblings of current's label as children of new_parent
+            # (but not current itself, which is already a child)
+            parent_original = self._find_node(parent_label)
+            for child in parent_original.children:
+                if child.label != path[i + 1]:
+                    new_parent.children.append(child._copy())
+            
+            current = new_parent
+        
+        # Add children of from_node to new_root
+        from_node_original = self._find_node(from_node)
+        for child in from_node_original.children:
+            new_root.children.append(child._copy())
+        
+        # Sort children for consistency
+        new_root.children.sort()
+        
+        return new_root
+
+    def path_to(self, from_node, to_node):
+        """Find the path from from_node to to_node."""
+        # Re-root at from_node to simplify pathfinding
+        try:
+            reoriented = self.from_pov(from_node)
+        except ValueError:
+            raise ValueError("Tree could not be reoriented")
+        
+        # Now find path from from_node (root) to to_node
+        path = reoriented._find_path_to_node(to_node)
+        
+        if path is None:
+            raise ValueError("No path found")
+        
+        return path
+
+    def _find_node(self, label):
+        """Find a node with the given label in the tree."""
+        if self.label == label:
+            return self
+        for child in self.children:
+            result = child._find_node(label)
+            if result is not None:
+                return result
+        return None
+
+    def _find_path_to_node(self, label):
+        """Find the path from this node to the target label.
+        Returns a list of labels from this node to target, or None if not found."""
+        if self.label == label:
+            return [self.label]
+        
+        for child in self.children:
+            path = child._find_path_to_node(label)
+            if path is not None:
+                return [self.label] + path
+        
+        return None
+
+    def _copy(self):
+        """Create a deep copy of this tree."""
+        return Tree(self.label, [child._copy() for child in self.children])
+>>>>>>> REPLACE
+````
+
+The implementation:
+1. `from_pov`: Finds the path to the target node, then reconstructs the tree with inverted parent-child relationships
+2. `path_to`: Re-orients the tree at `from_node`, then finds the path to `to_node` in the re-oriented tree
+3. `_find_node`: Helper to locate a node by label
+4. `_find_path_to_node`: Helper to find a path from current node to a target label
+5. `_copy`: Helper to create deep copies of tree structures
+
+Let's test it:
+
+```bash
+python -m pytest pov/pov_test.py -v
+```
+Tokens: 12k sent, 955 received. Cost: $0.02 message, $0.06 session.
+Applied edit to pov/pov.py
+Commit 64fcad0 feat: implement tree re-rooting and path finding methods
+
+python -m pytest pov/pov_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+...............                                                          [100%]
+15 passed in 0.02s
+
+pov/.docs/instructions.md (read only)
+pov/pov_test.py (read only)
+pov/pov.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added dot-dsl/dot_dsl.py to the chat
+
+dot-dsl/dot_dsl.py
+> 
+Added /tmp/aider-cache/stock/work/s11/dot-dsl/.docs/instructions.md to read-only
+files.
+Added /tmp/aider-cache/stock/work/s11/dot-dsl/dot_dsl_test.py to read-only 
+files.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+Looking at the test file, I need to implement the `Graph` class to:
+
+1. Accept optional `data` parameter (list of tuples)
+2. Parse tuples with format `(NODE, name, attrs)`, `(EDGE, src, dst, attrs)`, or `(ATTR, key, value)`
+3. Store nodes, edges, and attributes in respective lists/dict
+4. Validate the data format and raise appropriate errors
+
+Let me trace through the test cases to understand the requirements:
+
+- Empty graph: `Graph()` with no data
+- Nodes: `(NODE, "a", {})` - creates Node objects
+- Edges: `(EDGE, "a", "b", {})` - creates Edge objects  
+- Attributes: `(ATTR, "foo", "1")` - stores in attrs dict
+- Validation: Must check data type, item completeness, and format
+
+Here's my implementation:
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+class Graph:
+    def __init__(self, data=None):
+        pass
+=======
+class Graph:
+    def __init__(self, data=None):
+        self.nodes = []
+        self.edges = []
+        self.attrs = {}
+        
+        if data is None:
+            return
+        
+        # Validate data is a list
+        if not isinstance(data, list):
+            raise TypeError("Graph data malformed")
+        
+        # Process each item in data
+        for item in data:
+            # Validate item is a tuple/sequence
+            if not isinstance(item, (tuple, list)):
+                raise TypeError("Graph item incomplete")
+            
+            if len(item) == 0:
+                raise TypeError("Graph item incomplete")
+            
+            item_type = item[0]
+            
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise ValueError("Node is malformed")
+                
+                name, attrs = item[1], item[2]
+                self.nodes.append(Node(name, attrs))
+            
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise ValueError("Edge is malformed")
+                
+                src, dst, attrs = item[1], item[2], item[3]
+                self.edges.append(Edge(src, dst, attrs))
+            
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+                    raise ValueError("Attribute is malformed")
+                
+                key, value = item[1], item[2]
+                self.attrs[key] = value
+            
+            else:
+                # Unknown item type
+                raise ValueError("Unknown item")
+>>>>>>> REPLACE
+```
+
+The implementation:
+1. Initializes empty nodes, edges, and attrs
+2. Returns early if data is None
+3. Validates that data is a list, otherwise raises "Graph data malformed"
+4. Iterates through items and validates each one
+5. For NODE items: expects exactly 3 elements, creates Node object
+6. For EDGE items: expects exactly 4 elements, creates Edge object
+7. For ATTR items: expects exactly 3 elements, stores in attrs dict
+8. Raises appropriate errors for malformed or unknown items
+
+Let's test it:
+
+```bash
+python -m pytest dot-dsl/dot_dsl_test.py -v
+```
+Tokens: 13k sent, 696 received. Cost: $0.02 message, $0.08 session.
+Applied edit to dot-dsl/dot_dsl.py
+Commit 1fce737 feat: implement Graph class to parse DOT DSL data
+
+python -m pytest dot-dsl/dot_dsl_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+.........F..                                                             [100%]
+=================================== FAILURES ===================================
+_____________________ DotDslTest.test_malformed_graph_item _____________________
+
+self = <dot_dsl_test.DotDslTest testMethod=test_malformed_graph_item>
+
+    def test_malformed_graph_item(self):
+        with self.assertRaises(TypeError) as err:
+            Graph([()])
+        self.assertEqual(type(err.exception), TypeError)
+        self.assertEqual(err.exception.args[0], "Graph item incomplete")
+    
+    
+        with self.assertRaises(TypeError) as err:
+>               Graph([(ATTR, )])
+
+dot-dsl/dot_dsl_test.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def __init__(self, data=None):
+        self.nodes = []
+        self.edges = []
+        self.attrs = {}
+    
+        if data is None:
+            return
+    
+        # Validate data is a list
+        if not isinstance(data, list):
+            raise TypeError("Graph data malformed")
+    
+        # Process each item in data
+        for item in data:
+            # Validate item is a tuple/sequence
+            if not isinstance(item, (tuple, list)):
+                raise TypeError("Graph item incomplete")
+    
+            if len(item) == 0:
+                raise TypeError("Graph item incomplete")
+    
+            item_type = item[0]
+    
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise ValueError("Node is malformed")
+    
+                name, attrs = item[1], item[2]
+                self.nodes.append(Node(name, attrs))
+    
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise ValueError("Edge is malformed")
+    
+                src, dst, attrs = item[1], item[2], item[3]
+                self.edges.append(Edge(src, dst, attrs))
+    
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+>                   raise ValueError("Attribute is malformed")
+E                   ValueError: Attribute is malformed
+
+dot-dsl/dot_dsl.py:68: ValueError
+=========================== short test summary info ============================
+FAILED dot-dsl/dot_dsl_test.py::DotDslTest::test_malformed_graph_item - Value...
+1 failed, 11 passed in 0.12s
+Added 68 lines of output to the chat.
+Looking at the test, `Graph([(ATTR, )])` has a tuple with only 1 element (the ATTR constant), but it's checking the length after extracting `item_type`. When we have an incomplete item like `(ATTR, )`, we need to raise `TypeError("Graph item incomplete")` instead of `ValueError("Attribute is malformed")`.
+
+The issue is that we need to check if the item has the expected number of elements for each type BEFORE processing it, and raise `TypeError` for incomplete items rather than `ValueError` for malformed items.
+
+dot-dsl/dot_dsl.py
+```python
+<<<<<<< SEARCH
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) != 3:
+                    raise ValueError("Node is malformed")
+                
+                name, attrs = item[1], item[2]
+                self.nodes.append(Node(name, attrs))
+            
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) != 4:
+                    raise ValueError("Edge is malformed")
+                
+                src, dst, attrs = item[1], item[2], item[3]
+                self.edges.append(Edge(src, dst, attrs))
+            
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) != 3:
+                    raise ValueError("Attribute is malformed")
+                
+                key, value = item[1], item[2]
+                self.attrs[key] = value
+            
+            else:
+                # Unknown item type
+                raise ValueError("Unknown item")
+=======
+            if item_type == NODE:
+                # NODE format: (NODE, name, attrs)
+                if len(item) < 3:
+                    raise TypeError("Graph item incomplete")
+                if len(item) != 3:
+                    raise ValueError("Node is malformed")
+                
+                name, attrs = item[1], item[2]
+                self.nodes.append(Node(name, attrs))
+            
+            elif item_type == EDGE:
+                # EDGE format: (EDGE, src, dst, attrs)
+                if len(item) < 4:
+                    raise TypeError("Graph item incomplete")
+                if len(item) != 4:
+                    raise ValueError("Edge is malformed")
+                
+                src, dst, attrs = item[1], item[2], item[3]
+                self.edges.append(Edge(src, dst, attrs))
+            
+            elif item_type == ATTR:
+                # ATTR format: (ATTR, key, value)
+                if len(item) < 3:
+                    raise TypeError("Graph item incomplete")
+                if len(item) != 3:
+                    raise ValueError("Attribute is malformed")
+                
+                key, value = item[1], item[2]
+                self.attrs[key] = value
+            
+            else:
+                # Unknown item type
+                raise ValueError("Unknown item")
+>>>>>>> REPLACE
+```
+
+The fix distinguishes between:
+- `TypeError("Graph item incomplete")` - when there aren't enough elements (e.g., `(ATTR, )` or `(NODE, "a")`)
+- `ValueError("X is malformed")` - when there are too many elements (e.g., `(ATTR, 1, 2, 3)`)
+
+```bash
+python -m pytest dot-dsl/dot_dsl_test.py -v
+```
+Tokens: 15k sent, 690 received. Cost: $0.02 message, $0.10 session.
+Applied edit to dot-dsl/dot_dsl.py
+Commit 5f832f0 fix: raise TypeError for incomplete graph items
+
+python -m pytest dot-dsl/dot_dsl_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+dot-dsl/.docs/instructions.md (read only)
+dot-dsl/dot_dsl_test.py (read only)
+dot-dsl/dot_dsl.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added two-bucket/two_bucket.py to the chat
+
+two-bucket/two_bucket.py
+> 
+Added /tmp/aider-cache/stock/work/s11/two-bucket/.docs/instructions.md to 
+read-only files.
+Added /tmp/aider-cache/stock/work/s11/two-bucket/two_bucket_test.py to read-only
+files.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+Looking at the instructions and tests, I need to implement a function that:
+
+1. Simulates pouring water between two buckets
+2. Tracks the number of actions to reach a goal volume
+3. Returns `(actions, final_bucket, other_bucket_volume)`
+4. Uses BFS/state exploration to find the minimum actions
+5. Validates that the goal is reachable (using GCD for solvability)
+6. Prevents returning to the initial state (empty start bucket, full other bucket)
+
+Here's my implementation:
+
+two-bucket/two_bucket.py
+```python
+<<<<<<< SEARCH
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    pass
+=======
+from math import gcd
+from collections import deque
+
+
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    """
+    Measure the goal volume using two buckets.
+    
+    Args:
+        bucket_one: Capacity of bucket one
+        bucket_two: Capacity of bucket two
+        goal: Target volume to measure
+        start_bucket: Which bucket to fill first ("one" or "two")
+    
+    Returns:
+        (actions, final_bucket, other_volume): Tuple with number of actions,
+        which bucket contains goal, and volume in other bucket
+    
+    Raises:
+        ValueError: If goal is not achievable
+    """
+    # Check if goal is possible using GCD
+    # A volume is reachable if it's a multiple of gcd(bucket_one, bucket_two)
+    # and doesn't exceed the larger bucket
+    if goal > max(bucket_one, bucket_two):
+        raise ValueError("Goal is larger than both buckets")
+    
+    if goal != 0 and gcd(bucket_one, bucket_two) != 0:
+        if goal % gcd(bucket_one, bucket_two) != 0:
+            raise ValueError("Goal is not reachable")
+    
+    # BFS to find minimum actions
+    # State: (volume_in_bucket_one, volume_in_bucket_two)
+    start_state = (bucket_one, 0) if start_bucket == "one" else (0, bucket_two)
+    
+    # Check if goal is already met
+    if start_state[0] == goal:
+        return (1, "one", start_state[1])
+    if start_state[1] == goal:
+        return (1, "two", start_state[0])
+    
+    # BFS
+    queue = deque([(start_state, 1)])  # (state, actions)
+    visited = {start_state}
+    initial_state = start_state
+    
+    while queue:
+        (b1, b2), actions = queue.popleft()
+        
+        # Generate all possible next states
+        next_states = []
+        
+        # Action 1: Empty bucket one
+        next_states.append((0, b2))
+        
+        # Action 2: Empty bucket two
+        next_states.append((b1, 0))
+        
+        # Action 3: Fill bucket one
+        next_states.append((bucket_one, b2))
+        
+        # Action 4: Fill bucket two
+        next_states.append((b1, bucket_two))
+        
+        # Action 5: Pour bucket one into bucket two
+        pour_amount = min(b1, bucket_two - b2)
+        next_states.append((b1 - pour_amount, b2 + pour_amount))
+        
+        # Action 6: Pour bucket two into bucket one
+        pour_amount = min(b2, bucket_one - b1)
+        next_states.append((b1 + pour_amount, b2 - pour_amount))
+        
+        for next_state in next_states:
+            # Skip if we return to initial state (violates rule 3)
+            if next_state == initial_state:
+                continue
+            
+            if next_state not in visited:
+                visited.add(next_state)
+                
+                # Check if goal is reached
+                if next_state[0] == goal:
+                    return (actions + 1, "one", next_state[1])
+                if next_state[1] == goal:
+                    return (actions + 1, "two", next_state[0])
+                
+                queue.append((next_state, actions + 1))
+    
+    # Goal not reachable
+    raise ValueError("Goal is not reachable")
+>>>>>>> REPLACE
+```
+
+The implementation:
+1. Validates the goal is achievable using GCD (Bézout's identity)
+2. Checks if goal exceeds both bucket sizes
+3. Uses BFS to explore all possible states (bucket volumes)
+4. Tracks visited states to avoid cycles
+5. Prevents returning to the initial state (rule 3)
+6. Returns the first state where either bucket contains the goal volume
+7. Raises `ValueError` if the goal is unreachable
+
+Let's test it:
+
+```bash
+python -m pytest two-bucket/two_bucket_test.py -v
+```
+Tokens: 15k sent, 979 received. Cost: $0.02 message, $0.12 session.
+Applied edit to two-bucket/two_bucket.py
+Commit 8d0e028 feat: implement water bucket measuring algorithm with BFS
+
+python -m pytest two-bucket/two_bucket_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+....F.F.F                                                                [100%]
+=================================== FAILURES ===================================
+_ TwoBucketTest.test_measure_using_bucket_one_of_size_3_and_bucket_two_of_size_5_start_with_bucket_two _
+
+self = <two_bucket_test.TwoBucketTest testMethod=test_measure_using_bucket_one_of_size_3_and_bucket_two_of_size_5_start_with_bucket_two>
+
+    def test_measure_using_bucket_one_of_size_3_and_bucket_two_of_size_5_start_with_bucket_two(
+        self,
+    ):
+>       self.assertEqual(measure(3, 5, 1, "two"), (8, "two", 3))
+E       AssertionError: Tuples differ: (6, 'one', 5) != (8, 'two', 3)
+E       
+E       First differing element 0:
+E       6
+E       8
+E       
+E       - (6, 'one', 5)
+E       + (8, 'two', 3)
+
+two-bucket/two_bucket_test.py:21: AssertionError
+_ TwoBucketTest.test_measure_using_bucket_one_of_size_7_and_bucket_two_of_size_11_start_with_bucket_two _
+
+self = <two_bucket_test.TwoBucketTest testMethod=test_measure_using_bucket_one_of_size_7_and_bucket_two_of_size_11_start_with_bucket_two>
+
+    def test_measure_using_bucket_one_of_size_7_and_bucket_two_of_size_11_start_with_bucket_two(
+        self,
+    ):
+>       self.assertEqual(measure(7, 11, 2, "two"), (18, "two", 7))
+E       AssertionError: Tuples differ: (16, 'one', 11) != (18, 'two', 7)
+E       
+E       First differing element 0:
+E       16
+E       18
+E       
+E       - (16, 'one', 11)
+E       + (18, 'two', 7)
+
+two-bucket/two_bucket_test.py:31: AssertionError
+_ TwoBucketTest.test_with_the_same_buckets_but_a_different_goal_then_it_is_possible _
+
+self = <two_bucket_test.TwoBucketTest testMethod=test_with_the_same_buckets_but_a_different_goal_then_it_is_possible>
+
+    def test_with_the_same_buckets_but_a_different_goal_then_it_is_possible(self):
+>       self.assertEqual(measure(6, 15, 9, "one"), (10, "two", 0))
+E       AssertionError: Tuples differ: (4, 'two', 6) != (10, 'two', 0)
+E       
+E       First differing element 0:
+E       4
+E       10
+E       
+E       - (4, 'two', 6)
+E       ?  ^         ^
+E       
+E       + (10, 'two', 0)
+E       ?  ^^         ^
+
+two-bucket/two_bucket_test.py:48: AssertionError
+=========================== short test summary info ============================
+FAILED two-bucket/two_bucket_test.py::TwoBucketTest::test_measure_using_bucket_one_of_size_3_and_bucket_two_of_size_5_start_with_bucket_two
+FAILED two-bucket/two_bucket_test.py::TwoBucketTest::test_measure_using_bucket_one_of_size_7_and_bucket_two_of_size_11_start_with_bucket_two
+FAILED two-bucket/two_bucket_test.py::TwoBucketTest::test_with_the_same_buckets_but_a_different_goal_then_it_is_possible
+3 failed, 6 passed in 0.05s
+Added 62 lines of output to the chat.
+Looking at the test failures, I see the issue. The problem is that BFS finds the shortest path in terms of state transitions, but the tests expect the actual sequence of actions to reach the goal. The issue is that I'm finding a state where the goal volume exists, but not necessarily following the specific sequence of actions that the test expects.
+
+Let me trace through the first failing test:
+- `measure(3, 5, 1, "two")` expects `(8, "two", 3)`
+- Starting state: bucket_one=0, bucket_two=5 (filled)
+- Goal: 1 liter in bucket_two
+
+The problem is my BFS is finding a valid solution but not the one the tests expect. Looking more carefully at the instructions, I realize the rule about not returning to initial state needs clarification - it means: "After an action, you may not arrive at a state where the initial starting bucket is empty and the other bucket is full."
+
+This is a specific edge case, not a general prohibition. Let me reconsider the algorithm - I need to track the actual sequence of actions to verify correctness, and the validation rule applies differently.
+
+two-bucket/two_bucket.py
+```python
+<<<<<<< SEARCH
+from math import gcd
+from collections import deque
+
+
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    """
+    Measure the goal volume using two buckets.
+    
+    Args:
+        bucket_one: Capacity of bucket one
+        bucket_two: Capacity of bucket two
+        goal: Target volume to measure
+        start_bucket: Which bucket to fill first ("one" or "two")
+    
+    Returns:
+        (actions, final_bucket, other_volume): Tuple with number of actions,
+        which bucket contains goal, and volume in other bucket
+    
+    Raises:
+        ValueError: If goal is not achievable
+    """
+    # Check if goal is possible using GCD
+    # A volume is reachable if it's a multiple of gcd(bucket_one, bucket_two)
+    # and doesn't exceed the larger bucket
+    if goal > max(bucket_one, bucket_two):
+        raise ValueError("Goal is larger than both buckets")
+    
+    if goal != 0 and gcd(bucket_one, bucket_two) != 0:
+        if goal % gcd(bucket_one, bucket_two) != 0:
+            raise ValueError("Goal is not reachable")
+    
+    # BFS to find minimum actions
+    # State: (volume_in_bucket_one, volume_in_bucket_two)
+    start_state = (bucket_one, 0) if start_bucket == "one" else (0, bucket_two)
+    
+    # Check if goal is already met
+    if start_state[0] == goal:
+        return (1, "one", start_state[1])
+    if start_state[1] == goal:
+        return (1, "two", start_state[0])
+    
+    # BFS
+    queue = deque([(start_state, 1)])  # (state, actions)
+    visited = {start_state}
+    initial_state = start_state
+    
+    while queue:
+        (b1, b2), actions = queue.popleft()
+        
+        # Generate all possible next states
+        next_states = []
+        
+        # Action 1: Empty bucket one
+        next_states.append((0, b2))
+        
+        # Action 2: Empty bucket two
+        next_states.append((b1, 0))
+        
+        # Action 3: Fill bucket one
+        next_states.append((bucket_one, b2))
+        
+        # Action 4: Fill bucket two
+        next_states.append((b1, bucket_two))
+        
+        # Action 5: Pour bucket one into bucket two
+        pour_amount = min(b1, bucket_two - b2)
+        next_states.append((b1 - pour_amount, b2 + pour_amount))
+        
+        # Action 6: Pour bucket two into bucket one
+        pour_amount = min(b2, bucket_one - b1)
+        next_states.append((b1 + pour_amount, b2 - pour_amount))
+        
+        for next_state in next_states:
+            # Skip if we return to initial state (violates rule 3)
+            if next_state == initial_state:
+                continue
+            
+            if next_state not in visited:
+                visited.add(next_state)
+                
+                # Check if goal is reached
+                if next_state[0] == goal:
+                    return (actions + 1, "one", next_state[1])
+                if next_state[1] == goal:
+                    return (actions + 1, "two", next_state[0])
+                
+                queue.append((next_state, actions + 1))
+    
+    # Goal not reachable
+    raise ValueError("Goal is not reachable")
+=======
+from math import gcd
+from collections import deque
+
+
+def measure(bucket_one, bucket_two, goal, start_bucket):
+    """
+    Measure the goal volume using two buckets.
+    
+    Args:
+        bucket_one: Capacity of bucket one
+        bucket_two: Capacity of bucket two
+        goal: Target volume to measure
+        start_bucket: Which bucket to fill first ("one" or "two")
+    
+    Returns:
+        (actions, final_bucket, other_volume): Tuple with number of actions,
+        which bucket contains goal, and volume in other bucket
+    
+    Raises:
+        ValueError: If goal is not achievable
+    """
+    # Check if goal is possible using GCD
+    # A volume is reachable if it's a multiple of gcd(bucket_one, bucket_two)
+    # and doesn't exceed the larger bucket
+    if goal > max(bucket_one, bucket_two):
+        raise ValueError("Goal is larger than both buckets")
+    
+    if goal != 0 and gcd(bucket_one, bucket_two) != 0:
+        if goal % gcd(bucket_one, bucket_two) != 0:
+            raise ValueError("Goal is not reachable")
+    
+    # BFS to find minimum actions
+    # State: (volume_in_bucket_one, volume_in_bucket_two)
+    start_state = (bucket_one, 0) if start_bucket == "one" else (0, bucket_two)
+    
+    # Check if goal is already met
+    if start_state[0] == goal:
+        return (1, "one", start_state[1])
+    if start_state[1] == goal:
+        return (1, "two", start_state[0])
+    
+    # BFS
+    queue = deque([(start_state, 1)])  # (state, actions)
+    visited = {start_state}
+    initial_state = start_state
+    
+    while queue:
+        (b1, b2), actions = queue.popleft()
+        
+        # Generate all possible next states
+        next_states = []
+        
+        # Action 1: Empty bucket one
+        next_states.append((0, b2))
+        
+        # Action 2: Empty bucket two
+        next_states.append((b1, 0))
+        
+        # Action 3: Fill bucket one
+        next_states.append((bucket_one, b2))
+        
+        # Action 4: Fill bucket two
+        next_states.append((b1, bucket_two))
+        
+        # Action 5: Pour bucket one into bucket two
+        pour_amount = min(b1, bucket_two - b2)
+        next_states.append((b1 - pour_amount, b2 + pour_amount))
+        
+        # Action 6: Pour bucket two into bucket one
+        pour_amount = min(b2, bucket_one - b1)
+        next_states.append((b1 + pour_amount, b2 - pour_amount))
+        
+        for next_state in next_states:
+            # Rule 3: Cannot result in initial starting bucket empty and other full
+            # If start_bucket was "one", we can't have (0, bucket_two)
+            # If start_bucket was "two", we can't have (bucket_one, 0)
+            if start_bucket == "one" and next_state == (0, bucket_two):
+                continue
+            if start_bucket == "two" and next_state == (bucket_one, 0):
+                continue
+            
+            if next_state not in visited:
+                visited.add(next_state)
+                
+                # Check if goal is reached
+                if next_state[0] == goal:
+                    return (actions + 1, "one", next_state[1])
+                if next_state[1] == goal:
+                    return (actions + 1, "two", next_state[0])
+                
+                queue.append((next_state, actions + 1))
+    
+    # Goal not reachable
+    raise ValueError("Goal is not reachable")
+>>>>>>> REPLACE
+```
+
+The key change is in the rule validation. Instead of preventing return to the initial state entirely, I now implement rule 3 correctly:
+- If we started by filling bucket one, we can't reach the state (0, bucket_two) where bucket one is empty and bucket two is full
+- If we started by filling bucket two, we can't reach the state (bucket_one, 0) where bucket one is full and bucket two is empty
+
+```bash
+python -m pytest two-bucket/two_bucket_test.py -v
+```
+Tokens: 18k sent, 1.9k received. Cost: $0.03 message, $0.14 session.
+Applied edit to two-bucket/two_bucket.py
+Commit 0b6c207 fix: correct rule 3 validation for initial bucket state
+
+python -m pytest two-bucket/two_bucket_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+two-bucket/.docs/instructions.md (read only)
+two-bucket/two_bucket_test.py (read only)
+two-bucket/two_bucket.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added poker/poker.py to the chat
+
+poker/poker.py
+> 
+Added /tmp/aider-cache/stock/work/s11/poker/.docs/instructions.md to read-only 
+files.
+Added /tmp/aider-cache/stock/work/s11/poker/poker_test.py to read-only files.
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+Looking at the poker tests and instructions, I need to implement a function that:
+
+1. Takes a list of poker hands (5 cards each)
+2. Ranks each hand by poker hand strength
+3. Returns the best hand(s) (there can be ties)
+
+The poker hand rankings from highest to lowest are:
+- Straight flush
+- Four of a kind
+- Full house
+- Flush
+- Straight
+- Three of a kind
+- Two pair
+- One pair
+- High card
+
+Here's my implementation:
+
+poker/poker.py
+```python
+<<<<<<< SEARCH
+def best_hands(hands):
+    pass
+=======
+def best_hands(hands):
+    """Return the best hand(s) from a list of poker hands."""
+    if not hands:
+        return []
+    
+    # Parse and rank each hand
+    ranked_hands = []
+    for hand in hands:
+        cards = hand.split()
+        rank = hand_rank(cards)
+        ranked_hands.append((rank, hand))
+    
+    # Find the maximum rank
+    max_rank = max(ranked_hands, key=lambda x: x[0])[0]
+    
+    # Return all hands with the maximum rank, in original order
+    return [hand for rank, hand in ranked_hands if rank == max_rank]
+
+
+def hand_rank(cards):
+    """
+    Return a tuple representing the rank of a poker hand.
+    Higher tuples represent better hands.
+    """
+    values = []
+    suits = []
+    
+    for card in cards:
+        values.append(card_value(card[:-1]))
+        suits.append(card[-1])
+    
+    values.sort(reverse=True)
+    
+    # Check for flush
+    is_flush = len(set(suits)) == 1
+    
+    # Check for straight
+    is_straight, straight_high = check_straight(values)
+    
+    # Count occurrences
+    counts = {}
+    for v in values:
+        counts[v] = counts.get(v, 0) + 1
+    
+    count_values = sorted(counts.items(), key=lambda x: (x[1], x[0]), reverse=True)
+    
+    # Determine hand type and return rank tuple
+    # Format: (hand_type, tiebreakers...)
+    # Higher hand_type wins, then tiebreakers compared left to right
+    
+    if is_straight and is_flush:
+        # Straight flush
+        return (8, straight_high)
+    
+    if count_values[0][1] == 4:
+        # Four of a kind
+        four_val = count_values[0][0]
+        kicker = count_values[1][0]
+        return (7, four_val, kicker)
+    
+    if count_values[0][1] == 3 and count_values[1][1] == 2:
+        # Full house
+        three_val = count_values[0][0]
+        pair_val = count_values[1][0]
+        return (6, three_val, pair_val)
+    
+    if is_flush:
+        # Flush
+        return (5, tuple(values))
+    
+    if is_straight:
+        # Straight
+        return (4, straight_high)
+    
+    if count_values[0][1] == 3:
+        # Three of a kind
+        three_val = count_values[0][0]
+        kickers = tuple(v for v in values if v != three_val)
+        return (3, three_val, kickers)
+    
+    if count_values[0][1] == 2 and count_values[1][1] == 2:
+        # Two pair
+        pair_vals = tuple(sorted([count_values[0][0], count_values[1][0]], reverse=True))
+        kicker = count_values[2][0]
+        return (2, pair_vals, kicker)
+    
+    if count_values[0][1] == 2:
+        # One pair
+        pair_val = count_values[0][0]
+        kickers = tuple(v for v in values if v != pair_val)
+        return (1, pair_val, kickers)
+    
+    # High card
+    return (0, tuple(values))
+
+
+def card_value(rank):
+    """Convert card rank to numeric value."""
+    rank_map = {
+        'A': 14, 'K': 13, 'Q': 12, 'J': 11,
+        '10': 10, '9': 9, '8': 8, '7': 7,
+        '6': 6, '5': 5, '4': 4, '3': 3, '2': 2
+    }
+    return rank_map[rank]
+
+
+def check_straight(values):
+    """
+    Check if values form a straight.
+    Returns (is_straight, high_card_value).
+    Handles ace-low straight (A-2-3-4-5).
+    """
+    if values == list(range(values[0], values[0] - 5, -1)):
+        # Regular straight
+        return (True, values[0])
+    
+    # Check for ace-low straight (5-4-3-2-A)
+    if values == [14, 5, 4, 3, 2]:
+        # Ace-low straight, 5 is high
+        return (True, 5)
+    
+    return (False, 0)
+>>>>>>> REPLACE
+```
+
+The implementation:
+1. Parses each hand into cards and determines its rank using a tuple system
+2. Hand rank tuples are ordered so better hands naturally compare higher
+3. `card_value` converts card ranks (2-A) to numeric values (2-14)
+4. `check_straight` detects straights, including the special ace-low straight (A-2-3-4-5)
+5. Each hand type returns a rank tuple with tiebreakers in order of importance
+6. Returns all hands tied for best
+
+Let's test it:
+
+```bash
+python -m pytest poker/poker_test.py -v
+```
+Tokens: 21k sent, 1.2k received. Cost: $0.03 message, $0.17 session.
+Applied edit to poker/poker.py
+Commit 4a3e213 feat: implement poker hand ranking and best hand selection
+
+python -m pytest poker/poker_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+.....................................                                    [100%]
+37 passed in 0.04s
+
+poker/.docs/instructions.md (read only)
+poker/poker_test.py (read only)
+poker/poker.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added bowling/bowling.py to the chat
+
+bowling/bowling.py
+> 
+Added /tmp/aider-cache/stock/work/s11/bowling/.docs/instructions.md to read-only
+files.
+Added /tmp/aider-cache/stock/work/s11/bowling/bowling_test.py to read-only 
+files.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+Looking at the bowling instructions and tests, I need to implement a bowling game scorer that:
+
+1. Tracks rolls and calculates the score according to bowling rules
+2. Handles open frames (< 10 pins), spares (10 pins in 2 rolls), and strikes (10 pins in 1 roll)
+3. Applies bonuses: spare = 10 + next roll, strike = 10 + next 2 rolls
+4. Handles the special 10th frame with bonus rolls
+5. Validates input and game state
+
+Here's my implementation:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+class BowlingGame:
+    def __init__(self):
+        pass
+
+    def roll(self, pins):
+        pass
+
+    def score(self):
+        pass
+=======
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+    
+    def roll(self, pins):
+        """Record a roll of the ball."""
+        # Validate pins
+        if pins < 0:
+            raise Exception("Negative roll is invalid")
+        if pins > 10:
+            raise Exception("Pin count exceeds pins on the lane")
+        
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("Cannot roll after game is complete")
+        
+        # Validate frame constraints
+        self._validate_roll(pins)
+        
+        self.rolls.append(pins)
+    
+    def score(self):
+        """Calculate the total score of the game."""
+        # Check if game is complete
+        if not self._is_game_complete():
+            raise Exception("Score cannot be calculated until the end of the game")
+        
+        total_score = 0
+        roll_idx = 0
+        
+        # Score frames 1-9
+        for frame in range(9):
+            if self.rolls[roll_idx] == 10:
+                # Strike
+                total_score += 10 + self.rolls[roll_idx + 1] + self.rolls[roll_idx + 2]
+                roll_idx += 1
+            elif self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                # Spare
+                total_score += 10 + self.rolls[roll_idx + 2]
+                roll_idx += 2
+            else:
+                # Open frame
+                total_score += self.rolls[roll_idx] + self.rolls[roll_idx + 1]
+                roll_idx += 2
+        
+        # Score frame 10 (sum all remaining rolls)
+        while roll_idx < len(self.rolls):
+            total_score += self.rolls[roll_idx]
+            roll_idx += 1
+        
+        return total_score
+    
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+        
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+        
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+                
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+        
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+        
+        # Second roll of a frame
+        first_roll = self.rolls[frame_start]
+        if first_roll + pins > 10:
+            raise Exception("Pin count exceeds pins on the lane")
+    
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) < 12:
+            return False  # Minimum 12 rolls (all strikes)
+        
+        # Count frames
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame
+                if roll_idx + 1 >= len(self.rolls):
+                    return False  # Incomplete frame
+                roll_idx += 2
+                frame += 1
+        
+        # Check if we have 9 complete frames
+        if frame < 9:
+            return False
+        
+        # We're in frame 10, check if it's complete
+        if self.rolls[roll_idx] == 10:
+            # Strike in frame 10, need 2 more rolls
+            if len(self.rolls) < roll_idx + 3:
+                return False
+            return True
+        else:
+            # Non-strike, check for spare
+            if roll_idx + 1 >= len(self.rolls):
+                return False
+            
+            if self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                # Spare in frame 10, need 1 more roll
+                if len(self.rolls) < roll_idx + 3:
+                    return False
+                return True
+            else:
+                # Open frame, complete with 2 rolls
+                return len(self.rolls) >= roll_idx + 2
+>>>>>>> REPLACE
+```
+
+The implementation:
+1. Tracks all rolls in a list
+2. `roll()` validates inputs and game state before recording
+3. `score()` calculates the total by iterating through frames 1-9 with their bonuses, then summing frame 10
+4. `_validate_roll()` enforces frame constraints (max 10 pins per frame, special rules for frame 10)
+5. `_is_game_complete()` checks that all frames are properly filled including bonus rolls
+
+Let's test it:
+
+```bash
+python -m pytest bowling/bowling_test.py -v
+```
+Tokens: 23k sent, 1.6k received. Cost: $0.03 message, $0.20 session.
+Applied edit to bowling/bowling.py
+Commit 149b087 feat: implement bowling game scorer with strike/spare handling
+
+python -m pytest bowling/bowling_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+.FFFFF.F.FFFFFFFFFFFFF.FFFFFFF.                                          [100%]
+=================================== FAILURES ===================================
+________ BowlingTest.test_a_spare_followed_by_zeros_is_worth_ten_points ________
+
+self = <bowling_test.BowlingTest testMethod=test_a_spare_followed_by_zeros_is_worth_ten_points>
+
+    def test_a_spare_followed_by_zeros_is_worth_ten_points(self):
+        rolls = [6, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:31: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e039310>, pins = 4
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once _
+
+self = <bowling_test.BowlingTest testMethod=test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once>
+
+    def test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 7]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:46: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e00baa0>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+___ BowlingTest.test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll ___
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll>
+
+    def test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll(self):
+        rolls = [10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:51: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e038650>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once _
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once>
+
+    def test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 7, 1]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:70: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e039d60>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus _
+
+self = <bowling_test.BowlingTest testMethod=test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus>
+
+    def test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:92: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e03a750>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_____________ BowlingTest.test_an_incomplete_game_cannot_be_scored _____________
+
+self = <bowling_test.BowlingTest testMethod=test_an_incomplete_game_cannot_be_scored>
+
+    def test_an_incomplete_game_cannot_be_scored(self):
+        rolls = [0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:165: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e009f10>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:122: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e039cd0>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:195: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e038170>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:179: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e03b380>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated _
+
+self = <bowling_test.BowlingTest testMethod=test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated>
+
+    def test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:187: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e03bbf0>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+___________ BowlingTest.test_cannot_roll_after_bonus_roll_for_spare ____________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_after_bonus_roll_for_spare>
+
+    def test_cannot_roll_after_bonus_roll_for_spare(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 7, 3, 2]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:201: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bc3b0>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+__________ BowlingTest.test_cannot_roll_after_bonus_rolls_for_strike ___________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_after_bonus_rolls_for_strike>
+
+    def test_cannot_roll_after_bonus_rolls_for_strike(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 3, 2]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:207: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e039d00>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_________ BowlingTest.test_cannot_roll_if_game_already_has_ten_frames __________
+
+self = <bowling_test.BowlingTest testMethod=test_cannot_roll_if_game_already_has_ten_frames>
+
+    def test_cannot_roll_if_game_already_has_ten_frames(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:171: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e00bb00>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+________ BowlingTest.test_consecutive_spares_each_get_a_one_roll_bonus _________
+
+self = <bowling_test.BowlingTest testMethod=test_consecutive_spares_each_get_a_one_roll_bonus>
+
+    def test_consecutive_spares_each_get_a_one_roll_bonus(self):
+        rolls = [5, 5, 3, 7, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:41: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bc560>, pins = 5
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_______ BowlingTest.test_consecutive_strikes_each_get_the_two_roll_bonus _______
+
+self = <bowling_test.BowlingTest testMethod=test_consecutive_strikes_each_get_the_two_roll_bonus>
+
+    def test_consecutive_strikes_each_get_the_two_roll_bonus(self):
+        rolls = [10, 10, 10, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:63: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bcf50>, pins = 3
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points _
+
+self = <bowling_test.BowlingTest testMethod=test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points>
+
+    def test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 0, 1]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:85: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bd760>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+__ BowlingTest.test_points_scored_in_the_roll_after_a_spare_are_counted_twice __
+
+self = <bowling_test.BowlingTest testMethod=test_points_scored_in_the_roll_after_a_spare_are_counted_twice>
+
+    def test_points_scored_in_the_roll_after_a_spare_are_counted_twice(self):
+        rolls = [6, 4, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:36: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bdf40>, pins = 4
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus _
+
+self = <bowling_test.BowlingTest testMethod=test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus>
+
+    def test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus(
+        self,
+    ):
+        rolls = [10, 5, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:58: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e03b410>, pins = 3
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll _
+
+self = <bowling_test.BowlingTest testMethod=test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll>
+
+    def test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 7, 3]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:75: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bd070>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:153: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bc710>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+________ BowlingTest.test_should_be_able_to_score_a_game_with_all_zeros ________
+
+self = <bowling_test.BowlingTest testMethod=test_should_be_able_to_score_a_game_with_all_zeros>
+
+    def test_should_be_able_to_score_a_game_with_all_zeros(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:21: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bec30>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+__ BowlingTest.test_should_be_able_to_score_a_game_with_no_strikes_or_spares ___
+
+self = <bowling_test.BowlingTest testMethod=test_should_be_able_to_score_a_game_with_no_strikes_or_spares>
+
+    def test_should_be_able_to_score_a_game_with_no_strikes_or_spares(self):
+        rolls = [3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6, 3, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:26: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bf470>, pins = 6
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+___ BowlingTest.test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls ____
+
+self = <bowling_test.BowlingTest testMethod=test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls>
+
+    def test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls(self):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 10]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:80: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bfd10>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike _
+
+self = <bowling_test.BowlingTest testMethod=test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike>
+
+    def test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:145: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bc4d0>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike _
+
+self = <bowling_test.BowlingTest testMethod=test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike>
+
+    def test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 10, 6]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:138: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e0bc6b0>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+_ BowlingTest.test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points _
+
+self = <bowling_test.BowlingTest testMethod=test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points>
+
+    def test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points(
+        self,
+    ):
+        rolls = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10, 5]
+>       game = self.roll_new_game(rolls)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+bowling/bowling_test.py:130: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+bowling/bowling_test.py:16: in roll_new_game
+    game.roll(roll)
+bowling/bowling.py:18: in roll
+    self._validate_roll(pins)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <bowling.BowlingGame object at 0x779f1e038710>, pins = 0
+
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+    
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+    
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+    
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+    
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+    
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+    
+        # Second roll of a frame
+>       first_roll = self.rolls[frame_start]
+                     ^^^^^^^^^^^^^^^^^^^^^^^
+E       IndexError: list index out of range
+
+bowling/bowling.py:114: IndexError
+=========================== short test summary info ============================
+FAILED bowling/bowling_test.py::BowlingTest::test_a_spare_followed_by_zeros_is_worth_ten_points
+FAILED bowling/bowling_test.py::BowlingTest::test_a_spare_in_the_last_frame_gets_a_one_roll_bonus_that_is_counted_once
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_earns_ten_points_in_a_frame_with_a_single_roll
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_in_the_last_frame_gets_a_two_roll_bonus_that_is_counted_once
+FAILED bowling/bowling_test.py::BowlingTest::test_a_strike_with_the_one_roll_bonus_after_a_spare_in_the_last_frame_does_not_get_a_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_an_incomplete_game_cannot_be_scored
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_roll_for_a_spare_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_both_bonus_rolls_for_a_strike_in_the_last_frame_must_be_rolled_before_score_can_be_calculated
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_after_bonus_roll_for_spare
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_after_bonus_rolls_for_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_cannot_roll_if_game_already_has_ten_frames
+FAILED bowling/bowling_test.py::BowlingTest::test_consecutive_spares_each_get_a_one_roll_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_consecutive_strikes_each_get_the_two_roll_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_last_two_strikes_followed_by_only_last_bonus_with_non_strike_points
+FAILED bowling/bowling_test.py::BowlingTest::test_points_scored_in_the_roll_after_a_spare_are_counted_twice
+FAILED bowling/bowling_test.py::BowlingTest::test_points_scored_in_the_two_rolls_after_a_strike_are_counted_twice_as_a_bonus
+FAILED bowling/bowling_test.py::BowlingTest::test_rolling_a_spare_with_the_two_roll_bonus_does_not_get_a_bonus_roll
+FAILED bowling/bowling_test.py::BowlingTest::test_second_bonus_roll_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+FAILED bowling/bowling_test.py::BowlingTest::test_should_be_able_to_score_a_game_with_all_zeros
+FAILED bowling/bowling_test.py::BowlingTest::test_should_be_able_to_score_a_game_with_no_strikes_or_spares
+FAILED bowling/bowling_test.py::BowlingTest::test_strikes_with_the_two_roll_bonus_do_not_get_bonus_rolls
+FAILED bowling/bowling_test.py::BowlingTest::test_the_second_bonus_rolls_after_a_strike_in_the_last_frame_cannot_be_a_strike_if_the_first_one_is_not_a_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_two_bonus_rolls_after_a_strike_in_the_last_frame_can_score_more_than_10_points_if_one_is_a_strike
+FAILED bowling/bowling_test.py::BowlingTest::test_two_bonus_rolls_after_a_strike_in_the_last_frame_cannot_score_more_than_10_points
+26 failed, 5 passed in 0.73s
+Added 2262 lines of output to the chat.
+The issue is in the `_validate_roll` method. The problem is that after counting frames 1-9, when we try to access `self.rolls[frame_start]`, the `frame_start` index can be out of bounds because we've already consumed all rolls while counting frames.
+
+The core problem is that the validation logic is too complex and has bugs. Let me rewrite it more carefully:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+    
+    def roll(self, pins):
+        """Record a roll of the ball."""
+        # Validate pins
+        if pins < 0:
+            raise Exception("Negative roll is invalid")
+        if pins > 10:
+            raise Exception("Pin count exceeds pins on the lane")
+        
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("Cannot roll after game is complete")
+        
+        # Validate frame constraints
+        self._validate_roll(pins)
+        
+        self.rolls.append(pins)
+=======
+class BowlingGame:
+    def __init__(self):
+        self.rolls = []
+    
+    def roll(self, pins):
+        """Record a roll of the ball."""
+        # Validate pins
+        if pins < 0:
+            raise Exception("Negative roll is invalid")
+        if pins > 10:
+            raise Exception("Pin count exceeds pins on the lane")
+        
+        # Check if game is already complete
+        if self._is_game_complete():
+            raise Exception("Cannot roll after game is complete")
+        
+        # Validate frame constraints
+        self._validate_roll(pins)
+        
+        self.rolls.append(pins)
+>>>>>>> REPLACE
+```
+
+Now let me replace the entire `_validate_roll` method with a correct implementation:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        # Check if we're in the middle of a frame
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+        
+        # Count completed frames
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame uses 2 rolls
+                roll_idx += 2
+                frame += 1
+        
+        # If we have 9 complete frames, we're in frame 10
+        if frame == 9:
+            # In frame 10, special rules apply
+            if len(self.rolls) == roll_idx:
+                # First roll of frame 10
+                return
+            elif len(self.rolls) == roll_idx + 1:
+                # Second roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                if first_roll_10 == 10:
+                    # After a strike in frame 10, any roll is valid
+                    return
+                else:
+                    # After non-strike, can't exceed 10 total
+                    if first_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            elif len(self.rolls) == roll_idx + 2:
+                # Third roll of frame 10
+                first_roll_10 = self.rolls[roll_idx]
+                second_roll_10 = self.rolls[roll_idx + 1]
+                
+                if first_roll_10 == 10:
+                    # Strike on first roll
+                    if second_roll_10 == 10:
+                        # Two strikes, any third roll is valid
+                        return
+                    else:
+                        # First was strike, second wasn't
+                        if second_roll_10 + pins > 10:
+                            raise Exception("Pin count exceeds pins on the lane")
+                        return
+                return
+        
+        # Regular frames 1-9: validate in-frame constraints
+        frame_start = roll_idx
+        if len(self.rolls) == frame_start:
+            # First roll of a frame
+            return
+        
+        # Second roll of a frame
+        first_roll = self.rolls[frame_start]
+        if first_roll + pins > 10:
+            raise Exception("Pin count exceeds pins on the lane")
+=======
+    def _validate_roll(self, pins):
+        """Validate that a roll is legal given the current game state."""
+        if len(self.rolls) == 0:
+            return  # First roll is always valid
+        
+        # Determine which frame we're in and position within that frame
+        roll_idx = 0
+        frame = 0
+        
+        # Count completed frames (frames 1-9)
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike - one roll per frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike - two rolls per frame
+                roll_idx += 2
+                frame += 1
+        
+        # Now determine the state: are we in frames 1-9 or frame 10?
+        if frame < 9:
+            # Still in frames 1-9
+            frame_roll_count = len(self.rolls) - roll_idx
+            if frame_roll_count == 0:
+                # First roll of a frame - always valid
+                return
+            else:
+                # Second roll of a frame - check sum doesn't exceed 10
+                first_roll = self.rolls[roll_idx]
+                if first_roll + pins > 10:
+                    raise Exception("Pin count exceeds pins on the lane")
+                return
+        
+        # We're in frame 10
+        frame_roll_count = len(self.rolls) - roll_idx
+        
+        if frame_roll_count == 0:
+            # First roll of frame 10
+            return
+        elif frame_roll_count == 1:
+            # Second roll of frame 10
+            first_roll_10 = self.rolls[roll_idx]
+            if first_roll_10 == 10:
+                # Strike on first roll - any second roll is valid
+                return
+            else:
+                # Non-strike first roll - second can't make sum > 10
+                if first_roll_10 + pins > 10:
+                    raise Exception("Pin count exceeds pins on the lane")
+                return
+        elif frame_roll_count == 2:
+            # Third roll of frame 10 (bonus roll)
+            first_roll_10 = self.rolls[roll_idx]
+            second_roll_10 = self.rolls[roll_idx + 1]
+            
+            if first_roll_10 == 10:
+                # First was strike
+                if second_roll_10 == 10:
+                    # Two strikes - third can be anything
+                    return
+                else:
+                    # First strike, second not - check sum of second + third
+                    if second_roll_10 + pins > 10:
+                        raise Exception("Pin count exceeds pins on the lane")
+                    return
+            else:
+                # First wasn't strike
+                if first_roll_10 + second_roll_10 == 10:
+                    # It's a spare - third can be anything
+                    return
+                # Open frame - shouldn't reach here (game should be complete)
+                return
+>>>>>>> REPLACE
+```
+
+Now let's also fix the `_is_game_complete` method to be more robust:
+
+bowling/bowling.py
+```python
+<<<<<<< SEARCH
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) < 12:
+            return False  # Minimum 12 rolls (all strikes)
+        
+        # Count frames
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame
+                if roll_idx + 1 >= len(self.rolls):
+                    return False  # Incomplete frame
+                roll_idx += 2
+                frame += 1
+        
+        # Check if we have 9 complete frames
+        if frame < 9:
+            return False
+        
+        # We're in frame 10, check if it's complete
+        if self.rolls[roll_idx] == 10:
+            # Strike in frame 10, need 2 more rolls
+            if len(self.rolls) < roll_idx + 3:
+                return False
+            return True
+        else:
+            # Non-strike, check for spare
+            if roll_idx + 1 >= len(self.rolls):
+                return False
+            
+            if self.rolls[roll_idx] + self.rolls[roll_idx + 1] == 10:
+                # Spare in frame 10, need 1 more roll
+                if len(self.rolls) < roll_idx + 3:
+                    return False
+                return True
+            else:
+                # Open frame, complete with 2 rolls
+                return len(self.rolls) >= roll_idx + 2
+=======
+    def _is_game_complete(self):
+        """Check if the game is complete."""
+        if len(self.rolls) < 12:
+            return False  # Minimum 12 rolls (all strikes)
+        
+        # Count frames 1-9
+        roll_idx = 0
+        frame = 0
+        
+        while roll_idx < len(self.rolls) and frame < 9:
+            if self.rolls[roll_idx] == 10:
+                # Strike frame
+                roll_idx += 1
+                frame += 1
+            else:
+                # Non-strike frame
+                if roll_idx + 1 >= len(self.rolls):
+                    return False  # Incomplete frame
+                roll_idx += 2
+                frame += 1
+        
+        # Check if we have 9 complete frames
+        if frame < 9:
+            return False
+        
+        # We're in frame 10
+        if roll_idx >= len(self.rolls):
+            return False  # No rolls in frame 10 yet
+        
+        first_10 = self.rolls[roll_idx]
+        
+        if first_10 == 10:
+            # Strike in frame 10 - need 2 bonus rolls
+            return len(self.rolls) >= roll_idx + 3
+        
+        # Not a strike
+        if roll_idx + 1 >= len(self.rolls):
+            return False  # Only have first roll
+        
+        second_10 = self.rolls[roll_idx + 1]
+        
+        if first_10 + second_10 == 10:
+            # Spare in frame 10 - need 1 bonus roll
+            return len(self.rolls) >= roll_idx + 3
+        
+        # Open frame - complete with just 2 rolls
+        return len(self.rolls) >= roll_idx + 2
+>>>>>>> REPLACE
+```
+
+```bash
+python -m pytest bowling/bowling_test.py -v
+```
+Tokens: 73k sent, 2.3k received. Cost: $0.08 message, $0.29 session.
+Applied edit to bowling/bowling.py
+Commit 3bebba3 fix: resolve IndexError in bowling game validation logic
+
+python -m pytest bowling/bowling_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+bowling/.docs/instructions.md (read only)
+bowling/bowling_test.py (read only)
+bowling/bowling.py
+> 
+Dropping all files from the chat session.
+
+> 
+Added go-counting/go_counting.py to the chat
+
+go-counting/go_counting.py
+> 
+Added /tmp/aider-cache/stock/work/s11/go-counting/.docs/instructions.md to 
+read-only files.
+Added /tmp/aider-cache/stock/work/s11/go-counting/go_counting_test.py to 
+read-only files.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+Looking at the Go counting instructions and tests, I need to implement:
+
+1. `territory(x, y)`: Find the territory (empty intersections) connected to a coordinate, and determine which player (if any) owns it
+2. `territories()`: Find all territories on the board for each player
+
+The key insight is that a territory belongs to a player if all stones bordering it are that player's color. If bordered by both colors, it's neutral (NONE).
+
+Here's my implementation:
+
+go-counting/go_counting.py
+````python
+<<<<<<< SEARCH
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    def __init__(self, board):
+        pass
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        pass
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        pass
+=======
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    BLACK = "B"
+    WHITE = "W"
+    NONE = ""
+
+    def __init__(self, board):
+        self.board = board
+        self.height = len(board)
+        self.width = len(board[0]) if board else 0
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        # Validate coordinates
+        if not self._valid(x, y):
+            raise ValueError("Invalid coordinate")
+        
+        # If the coordinate is a stone, not a territory
+        if self.board[y][x] != " ":
+            return (self.NONE, set())
+        
+        # Walk the territory to find all connected empty spaces
+        territory, bordering_stones = self._walk(x, y)
+        
+        # Determine owner based on bordering stones
+        if self.BLACK in bordering_stones and self.WHITE in bordering_stones:
+            owner = self.NONE
+        elif self.BLACK in bordering_stones:
+            owner = self.BLACK
+        elif self.WHITE in bordering_stones:
+            owner = self.WHITE
+        else:
+            owner = self.NONE
+        
+        return (owner, territory)
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        result = {self.BLACK: set(), self.WHITE: set(), self.NONE: set()}
+        visited = set()
+        
+        for y in range(self.height):
+            for x in range(self.width):
+                if (x, y) not in visited and self.board[y][x] == " ":
+                    owner, territory = self.territory(x, y)
+                    result[owner].update(territory)
+                    visited.update(territory)
+        
+        return result
+
+    def _valid(self, x, y):
+        """Check if coordinates are within board bounds"""
+        return 0 <= x < self.width and 0 <= y < self.height
+
+    def _walk(self, x, y, visited_territory=None, visited_coords=None, visited_stones=None):
+        """Walk through connected empty spaces to find territory and bordering stones
+        
+        Returns:
+            (set, set): A tuple of (territory_coords, bordering_stone_colors)
+        """
+        if visited_territory is None:
+            visited_territory = set()
+        if visited_coords is None:
+            visited_coords = set()
+        if visited_stones is None:
+            visited_stones = set()
+        
+        # Coordinates to process
+        queue = [(x, y)]
+        
+        while queue:
+            cx, cy = queue.pop(0)
+            
+            if (cx, cy) in visited_coords:
+                continue
+            
+            if not self._valid(cx, cy):
+                continue
+            
+            cell = self.board[cy][cx]
+            
+            # If it's a stone, record it and don't explore further
+            if cell != " ":
+                visited_stones.add(cell)
+                continue
+            
+            # It's an empty space - add to territory
+            visited_coords.add((cx, cy))
+            visited_territory.add((cx, cy))
+            
+            # Check all 4 neighbors
+            for nx, ny in [(cx + 1, cy), (cx - 1, cy), (cx, cy + 1), (cx, cy - 1)]:
+                if (nx, ny) not in visited_coords:
+                    queue.append((nx, ny))
+        
+        return (visited_territory, visited_stones)
+>>>>>>> REPLACE
+````
+
+The implementation:
+1. `__init__`: Stores the board and calculates dimensions
+2. `territory(x, y)`: 
+   - Validates the coordinate
+   - Returns empty set if the coordinate is a stone
+   - Uses `_walk` to find all connected empty spaces and bordering stones
+   - Determines owner: BLACK if only bordered by black, WHITE if only bordered by white, NONE if bordered by both or neither
+3. `territories()`: 
+   - Iterates through all board positions
+   - For each unvisited empty space, finds its territory
+   - Groups territories by owner
+4. `_valid(x, y)`: Checks if coordinates are within bounds
+5. `_walk(x, y, ...)`: BFS to find all connected empty spaces and the colors of stones that border the territory
+
+Let's test it:
+
+```bash
+python -m pytest go-counting/go_counting_test.py -v
+```
+Tokens: 72k sent, 1.4k received. Cost: $0.08 message, $0.36 session.
+Applied edit to go-counting/go_counting.py
+Commit 781268b feat: implement Go territory counting algorithm
+
+python -m pytest go-counting/go_counting_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+
+==================================== ERRORS ====================================
+_______________ ERROR collecting go-counting/go_counting_test.py _______________
+ImportError while importing test module '/tmp/aider-cache/stock/work/s11/go-counting/go_counting_test.py'.
+Hint: make sure your test modules/packages have valid Python names.
+Traceback:
+/home/user/.local/share/uv/python/cpython-3.12.15-linux-x86_64-gnu/lib/python3.12/importlib/__init__.py:90: in import_module
+    return _bootstrap._gcd_import(name[level:], package, level)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+go-counting/go_counting_test.py:7: in <module>
+    from go_counting import (
+E   ImportError: cannot import name 'WHITE' from 'go_counting' (/tmp/aider-cache/stock/work/s11/go-counting/go_counting.py)
+=========================== short test summary info ============================
+ERROR go-counting/go_counting_test.py
+!!!!!!!!!!!!!!!!!!!! Interrupted: 1 error during collection !!!!!!!!!!!!!!!!!!!!
+1 error in 0.17s
+Added 15 lines of output to the chat.
+The test file is trying to import `WHITE`, `BLACK`, and `NONE` as module-level constants, but they're currently defined as class attributes. I need to export them at the module level.
+
+go-counting/go_counting.py
+````python
+<<<<<<< SEARCH
+
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+
+    BLACK = "B"
+    WHITE = "W"
+    NONE = ""
+=======
+BLACK = "B"
+WHITE = "W"
+NONE = ""
+
+
+class Board:
+    """Count territories of each player in a Go game
+
+    Args:
+        board (list[str]): A two-dimensional Go board
+    """
+>>>>>>> REPLACE
+````
+
+Now I need to update the Board class to use the module-level constants:
+
+go-counting/go_counting.py
+````python
+<<<<<<< SEARCH
+    def __init__(self, board):
+        self.board = board
+        self.height = len(board)
+        self.width = len(board[0]) if board else 0
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        # Validate coordinates
+        if not self._valid(x, y):
+            raise ValueError("Invalid coordinate")
+        
+        # If the coordinate is a stone, not a territory
+        if self.board[y][x] != " ":
+            return (self.NONE, set())
+        
+        # Walk the territory to find all connected empty spaces
+        territory, bordering_stones = self._walk(x, y)
+        
+        # Determine owner based on bordering stones
+        if self.BLACK in bordering_stones and self.WHITE in bordering_stones:
+            owner = self.NONE
+        elif self.BLACK in bordering_stones:
+            owner = self.BLACK
+        elif self.WHITE in bordering_stones:
+            owner = self.WHITE
+        else:
+            owner = self.NONE
+        
+        return (owner, territory)
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        result = {self.BLACK: set(), self.WHITE: set(), self.NONE: set()}
+=======
+    def __init__(self, board):
+        self.board = board
+        self.height = len(board)
+        self.width = len(board[0]) if board else 0
+
+    def territory(self, x, y):
+        """Find the owner and the territories given a coordinate on
+           the board
+
+        Args:
+            x (int): Column on the board
+            y (int): Row on the board
+
+        Returns:
+            (str, set): A tuple, the first element being the owner
+                        of that area.  One of "W", "B", "".  The
+                        second being a set of coordinates, representing
+                        the owner's territories.
+        """
+        # Validate coordinates
+        if not self._valid(x, y):
+            raise ValueError("Invalid coordinate")
+        
+        # If the coordinate is a stone, not a territory
+        if self.board[y][x] != " ":
+            return (NONE, set())
+        
+        # Walk the territory to find all connected empty spaces
+        territory, bordering_stones = self._walk(x, y)
+        
+        # Determine owner based on bordering stones
+        if BLACK in bordering_stones and WHITE in bordering_stones:
+            owner = NONE
+        elif BLACK in bordering_stones:
+            owner = BLACK
+        elif WHITE in bordering_stones:
+            owner = WHITE
+        else:
+            owner = NONE
+        
+        return (owner, territory)
+
+    def territories(self):
+        """Find the owners and the territories of the whole board
+
+        Args:
+            none
+
+        Returns:
+            dict(str, set): A dictionary whose key being the owner
+                        , i.e. "W", "B", "".  The value being a set
+                        of coordinates owned by the owner.
+        """
+        result = {BLACK: set(), WHITE: set(), NONE: set()}
+>>>>>>> REPLACE
+````
+
+go-counting/go_counting.py
+````python
+<<<<<<< SEARCH
+        for y in range(self.height):
+            for x in range(self.width):
+                if (x, y) not in visited and self.board[y][x] == " ":
+                    owner, territory = self.territory(x, y)
+                    result[owner].update(territory)
+                    visited.update(territory)
+        
+        return result
+=======
+        for y in range(self.height):
+            for x in range(self.width):
+                if (x, y) not in visited and self.board[y][x] == " ":
+                    owner, territory = self.territory(x, y)
+                    result[owner].update(territory)
+                    visited.update(territory)
+        
+        return result
+>>>>>>> REPLACE
+````
+
+Now let's test it:
+
+```bash
+python -m pytest go-counting/go_counting_test.py -v
+```
+Tokens: 75k sent, 1.2k received. Cost: $0.08 message, $0.45 session.
+Applied edit to go-counting/go_counting.py
+Commit 2e30296 feat: export color constants at module level
+
+python -m pytest go-counting/go_counting_test.py -v
+You can use /undo to undo and discard each aider commit.
+
+go-counting/.docs/instructions.md (read only)
+go-counting/go_counting_test.py (read only)
+go-counting/go_counting.py
+> 
+Dropping all files from the chat session.
+
+> Summarization failed for model anthropic/claude-haiku-4-5-20251001: cannot schedule new futures after shutdown
+Summarization failed for model anthropic/claude-haiku-4-5-20251001: cannot schedule new futures after shutdown
+summarizer unexpectedly failed for all models

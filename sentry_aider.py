@@ -2,8 +2,8 @@
 
     SENTRY_DSN=... python sentry_aider.py --model anthropic/claude-haiku-4-5 [aider args]
 
-Sentry's own LiteLLM integration records every model call aider makes (tokens, model, prompt and reply) as a
-gen_ai.chat span. This file adds what only aider knows, so Sentry can tell the calls apart:
+Sentry's own LiteLLM integration opens a gen_ai.chat span for every model call aider makes (tokens, model, prompt and
+reply; a summary call cut off when aider quits has no token count, see aider issue #3700). This file adds what only aider knows, so Sentry can tell the calls apart:
 
   invoke_agent aider                       one span per message you send; the calls you see (a command that calls
                                            no model, like /add or /clear, becomes a plain function span instead)
